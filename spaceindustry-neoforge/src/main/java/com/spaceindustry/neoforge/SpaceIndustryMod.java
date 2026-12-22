@@ -1,6 +1,8 @@
 package com.spaceindustry.neoforge;
 
 import com.spaceindustry.neoforge.event.RoomEventHandlers;
+import com.spaceindustry.neoforge.compat.create.fan.HotAirFanProcessingType;
+import com.spaceindustry.neoforge.compat.create.fan.ThermalAirCurrentAdapter;
 import com.spaceindustry.neoforge.network.RoomVisualSyncPayload;
 import com.spaceindustry.neoforge.network.SteamLoopVisualSyncPayload;
 import com.spaceindustry.neoforge.registry.ModBlockEntities;
@@ -23,6 +25,7 @@ public final class SpaceIndustryMod {
         ModBlocks.BLOCKS.register(modEventBus);
         ModBlockEntities.BLOCK_ENTITIES.register(modEventBus);
         ModItems.ITEMS.register(modEventBus);
+        HotAirFanProcessingType.FAN_PROCESSING_TYPES.register(modEventBus);
         ModCreativeTabs.TABS.register(modEventBus);
         modEventBus.addListener(SpaceIndustryMod::registerCapabilities);
         modEventBus.addListener(SpaceIndustryMod::registerPayloads);
@@ -37,6 +40,7 @@ public final class SpaceIndustryMod {
         NeoForge.EVENT_BUS.addListener(RoomEventHandlers::onChunkWatchSent);
         NeoForge.EVENT_BUS.addListener(RoomEventHandlers::onLevelUnload);
         NeoForge.EVENT_BUS.addListener(RoomEventHandlers::onServerStopping);
+        NeoForge.EVENT_BUS.addListener(ThermalAirCurrentAdapter::onLevelTickPre);
     }
 
     private static void registerCapabilities(RegisterCapabilitiesEvent event) {

@@ -119,6 +119,70 @@ public final class RoomWorldManager {
     private final Map<String, Integer> loopEmitCounts = new LinkedHashMap<>();
     private int totalRoomEmits;
     private int totalLoopEmits;
+    private long topologyGeneration;
+    private ProcessHeatHook processHeatHook;
+
+    /**
+     * Optional process-heat contributor (e.g. the Create hot-air fan adapter).
+     * Proposals are added to the same per-room proposal/floor accounting as the
+     * thermal hearth beds and clamped atomically against room available heat
+     * above the highest process floor, so no two consumers can double-spend a
+     * room's heat pool.
+     */
+    public interface ProcessHeatHook {
+        void proposeProcessHeat(ProcessHeatCollector collector, double dt);
+
+        void commitProcessHeat(List<AcceptedProcessHeat> accepted);
+    }
+
+    /** One accepted/rejected process-heat proposal reported after a committed solver step. */
+    public record AcceptedProcessHeat(Object token, double proposedU, double acceptedU) {
+    }
+
+    private record FanHeatProposal(int roomIndex, double proposedU, Object token) {
+    }
+
+    /**
+     * Collector handed to {@link ProcessHeatHook#proposeProcessHeat} inside
+     * {@link #stepThermalNetwork(double)}. Only rooms active in this step are
+     * accepted; proposals for other rooms are ignored.
+     */
+    public static final class ProcessHeatCollector {
+        private final Map<String, Integer> idToIndex;
+        private final double[] roomProposedU;
+        private final double[] roomProcessFloorC;
+        private final List<FanHeatProposal> proposals = new ArrayList<>();
+
+        private ProcessHeatCollector(
+                Map<String, Integer> idToIndex,
+                double[] roomProposedU,
+                double[] roomProcessFloorC) {
+            this.idToIndex = idToIndex;
+            this.roomProposedU = roomProposedU;
+            this.roomProcessFloorC = roomProcessFloorC;
+        }
+
+        public void addProposal(String roomId, double proposedU, double floorC, Object token) {
+            if (roomId == null || token == null || !(proposedU > 0.0) || !Double.isFinite(proposedU)) {
+                return;
+            }
+            Integer roomIndex = idToIndex.get(roomId);
+            if (roomIndex == null) {
+                return;
+            }
+            int i = roomIndex;
+            roomProposedU[i] += proposedU;
+            if (Double.isFinite(floorC)
+                    && (Double.isNaN(roomProcessFloorC[i]) || floorC > roomProcessFloorC[i])) {
+                roomProcessFloorC[i] = floorC;
+            }
+            proposals.add(new FanHeatProposal(i, proposedU, token));
+        }
+
+        private List<FanHeatProposal> proposals() {
+            return proposals;
+        }
+    }
 
     private static final class LoopVisualTracker {
         final DebouncedAlert reliefAlert;
@@ -307,6 +371,41 @@ public final class RoomWorldManager {
         return pos == null ? null : steamLoops.loopAt(NeoForgeWorldView.toVoxelPos(pos));
     }
 
+    public RuntimeRoom roomById(String roomId) {
+        return roomId == null ? null : rooms.get(roomId);
+    }
+
+    public long topologyGeneration() {
+        return topologyGeneration;
+    }
+
+    public ProcessHeatHook processHeatHook() {
+        return processHeatHook;
+    }
+
+    public void setProcessHeatHook(ProcessHeatHook hook) {
+        this.processHeatHook = hook;
+    }
+
+    /**
+     * Returns the explicit {@code requiredChunks} set of the topology edge whose
+     * canonical position equals {@code edgePos} (grille position for
+     * DirectGrille, lower door position for OpenSharedDoor, first grille for
+     * DuctLink), or an empty set when no edge matches.
+     */
+    public Set<Long> edgeRequiredChunksAt(BlockPos edgePos) {
+        if (edgePos == null) {
+            return Set.of();
+        }
+        VoxelPos vp = NeoForgeWorldView.toVoxelPos(edgePos);
+        for (EdgeRecord record : edgeRecords) {
+            if (record.pos != null && record.pos.equals(vp)) {
+                return record.requiredChunks;
+            }
+        }
+        return Set.of();
+    }
+
     public double maxSubstepResidualPerSec() {
         return maxSubstepResidualPerSec;
     }
@@ -362,6 +461,7 @@ public final class RoomWorldManager {
         maxMassResidualKg = 0.0;
         steamLoops.clearUnloadedChunks();
         clearVisualSyncState();
+        topologyGeneration++;
 
         for (SpaceIndustrySavedData.PersistedRoom pr : data.rooms()) {
             ScannedRoom placeholder = ScannedRoom.simple(pr.status(), pr.voxels(), 0, 0, pr.exposedConductance());
@@ -597,6 +697,7 @@ public final class RoomWorldManager {
     public RoomScanner.ScanNetworkResult forceRescan(Collection<BlockPos> extraSeeds) {
         rescanCooldownTicks = -1;
         pendingRescanChunks.clear();
+        topologyGeneration++;
         steamLoops.refreshFrozenForUnavailableDependencies();
 
         // A scan of an unloaded seed has no voxels. Never reconcile that against a saved factory.
@@ -757,9 +858,13 @@ public final class RoomWorldManager {
             if (idA == null || idB == null || idA.equals(idB)) {
                 continue;
             }
+            Set<VoxelPos> grilleCells = new HashSet<>();
+            grilleCells.add(gl.grillePos());
+            addBorderingRoomCells(grilleCells, gl.grillePos(), idA, idB, scannedVoxelToRoom);
             EdgeRecord edge = new EdgeRecord(
                     EdgeKind.DIRECT_GRILLE, idA, idB, gl.grillePos(),
-                    gl.opening(), 0.0, 0, 0, 0.0, true, Set.of());
+                    gl.opening(), 0.0, 0, 0, 0.0, true,
+                    SteamLoopRuntime.requiredChunksFor(grilleCells));
             next.put(edge.key(), edge);
         }
         // Open shared doors between two scanned CLOSED rooms.
@@ -769,9 +874,16 @@ public final class RoomWorldManager {
             if (idA == null || idB == null || idA.equals(idB)) {
                 continue;
             }
+            Set<VoxelPos> doorCells = new HashSet<>();
+            doorCells.add(dl.doorLowerPos());
+            VoxelPos doorUpper = dl.doorLowerPos().offset(0, 1, 0);
+            doorCells.add(doorUpper);
+            addBorderingRoomCells(doorCells, dl.doorLowerPos(), idA, idB, scannedVoxelToRoom);
+            addBorderingRoomCells(doorCells, doorUpper, idA, idB, scannedVoxelToRoom);
             EdgeRecord edge = new EdgeRecord(
                     EdgeKind.OPEN_SHARED_DOOR, idA, idB, dl.doorLowerPos(),
-                    0.0, 0.0, dl.doorCount(), 0, 0.0, true, Set.of());
+                    0.0, 0.0, dl.doorCount(), 0, 0.0, true,
+                    SteamLoopRuntime.requiredChunksFor(doorCells));
             next.put(edge.key(), edge);
         }
         // Duct links: scan outward from every boundary grille adjacent to a duct.
@@ -828,6 +940,29 @@ public final class RoomWorldManager {
         }
         edgeRecords.clear();
         edgeRecords.addAll(next.values());
+    }
+
+    /**
+     * Adds face-neighbour cells of {@code edgePos} that belong to either
+     * bordering scanned room, so the edge's requiredChunks covers the edge
+     * cell plus its bordering room cells (matching DuctLink).
+     */
+    private static void addBorderingRoomCells(
+            Set<VoxelPos> cells,
+            VoxelPos edgePos,
+            String roomAId,
+            String roomBId,
+            Map<VoxelPos, String> scannedVoxelToRoom) {
+        if (edgePos == null) {
+            return;
+        }
+        for (Direction6 dir : Direction6.values()) {
+            VoxelPos neighbour = edgePos.offset(dir);
+            String roomId = scannedVoxelToRoom.get(neighbour);
+            if (roomId != null && (roomId.equals(roomAId) || roomId.equals(roomBId))) {
+                cells.add(neighbour);
+            }
+        }
     }
 
     private void rebuildTopologyRooms() {
@@ -1016,6 +1151,12 @@ public final class RoomWorldManager {
             }
         }
         double[] roomAcceptFactor = new double[n];
+        ProcessHeatCollector processHeatCollector =
+                new ProcessHeatCollector(idToIndex, roomProposedU, roomProcessFloorC);
+        if (processHeatHook != null) {
+            processHeatHook.proposeProcessHeat(processHeatCollector, dt);
+        }
+        List<FanHeatProposal> fanHeatProposals = processHeatCollector.proposals();
         for (int i = 0; i < n; i++) {
             if (!(roomProposedU[i] > 0.0)) {
                 continue;
@@ -1037,6 +1178,9 @@ public final class RoomWorldManager {
             LOGGER.warn(
                     "Thermal-steam component solver preserved snapshot (solverFault={}, iterations={}, subsplits={})",
                     res.solverFault(), res.iterationsUsed(), res.subsplitsUsed());
+            if (processHeatHook != null) {
+                processHeatHook.commitProcessHeat(List.of());
+            }
             return;
         }
 
@@ -1073,8 +1217,22 @@ public final class RoomWorldManager {
             boolean roomHeatStress = rr.lastTempC >= ROOM_HEAT_STRESS_ON_C;
             proposal.bed().commitProcessedStep(params, acceptedDt, rr.lastTempC, roomHeatStress);
         }
+        List<AcceptedProcessHeat> acceptedFan = new ArrayList<>(fanHeatProposals.size());
+        for (FanHeatProposal proposal : fanHeatProposals) {
+            double factor = roomAcceptFactor[proposal.roomIndex()];
+            double acceptedU = proposal.proposedU() * factor;
+            if (!(acceptedU > 0.0) || !Double.isFinite(acceptedU)) {
+                acceptedU = 0.0;
+            }
+            totalProcessHeatU += acceptedU;
+            acceptedFan.add(new AcceptedProcessHeat(
+                    proposal.token(), proposal.proposedU(), acceptedU));
+        }
         if (totalProcessHeatU > 0.0) {
             savedData.addProductionHeat(totalProcessHeatU);
+        }
+        if (processHeatHook != null) {
+            processHeatHook.commitProcessHeat(acceptedFan);
         }
 
         updateVisualSync(active, activeLoopList, dt);
