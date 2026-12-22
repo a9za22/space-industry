@@ -1144,9 +1144,11 @@ public final class RoomWorldManager {
                 continue;
             }
             VisualSyncFilter.RoomSample sample = latestRoomSamples.get(rr.roomId);
-            if (sample == null || rr.frozen || rr.status != RoomStatus.CLOSED) {
-                // Frozen/inactive rooms must not emit a cached heatStress=true sample;
-                // computeRoomSample clears stale alerts for non-active rooms.
+            if (sample == null || rr.frozen || rr.status != RoomStatus.CLOSED
+                    || rr.voxels == null || rr.voxels.isEmpty()) {
+                // Frozen/inactive/empty rooms must not emit a cached heatStress=true
+                // sample; computeRoomSample clears stale alerts for them while
+                // preserving the live debounced state of active rooms.
                 sample = computeRoomSample(rr, false, 0.0);
             }
             snapshots.add(buildRoomPayload(rr, sample));
@@ -1278,19 +1280,24 @@ public final class RoomWorldManager {
 
     private VisualSyncFilter.RoomSample computeRoomSample(
             RuntimeRoom rr, boolean updateAlert, double dt) {
-        DebouncedAlert heatAlert = roomHeatAlerts.computeIfAbsent(rr.roomId,
-                id -> new DebouncedAlert(
-                        ROOM_HEAT_STRESS_ON_C, ROOM_HEAT_STRESS_OFF_C, true,
-                        params.alertDebounceSeconds()));
-        boolean heatStress;
-        if (rr.frozen || rr.status != RoomStatus.CLOSED || !(updateAlert && dt > 0.0)) {
-            // Inactive/frozen rooms must not hold a stale heat-stress alert forever.
-            if (heatAlert.isActive() || heatAlert.pendingSeconds() > 0.0) {
-                roomHeatAlerts.remove(rr.roomId);
-            }
-            heatStress = false;
+        boolean heatStress = false;
+        if (rr.frozen || rr.status != RoomStatus.CLOSED
+                || rr.voxels == null || rr.voxels.isEmpty()) {
+            // Inactive/frozen/empty rooms must not hold a stale heat-stress alert forever.
+            roomHeatAlerts.remove(rr.roomId);
         } else {
-            heatStress = heatAlert.update(rr.lastTempC, dt);
+            DebouncedAlert heatAlert = roomHeatAlerts.computeIfAbsent(rr.roomId,
+                    id -> new DebouncedAlert(
+                            ROOM_HEAT_STRESS_ON_C, ROOM_HEAT_STRESS_OFF_C, true,
+                            params.alertDebounceSeconds()));
+            if (updateAlert && dt > 0.0) {
+                heatStress = heatAlert.update(rr.lastTempC, dt);
+            } else {
+                // Preserve the debounced alert state across topology rescans and
+                // chunk-watch snapshot fallbacks so an unrelated block edit never
+                // clears an active hot room's heatStress alert.
+                heatStress = heatAlert.isActive();
+            }
         }
         String status = rr.status == null ? "" : rr.status.name();
         return new VisualSyncFilter.RoomSample(rr.lastTempC, heatStress, rr.frozen, status);

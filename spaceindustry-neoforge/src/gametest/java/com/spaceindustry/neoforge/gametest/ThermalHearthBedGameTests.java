@@ -49,6 +49,7 @@ import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.IItemHandlerModifiable;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
@@ -211,6 +212,16 @@ public final class ThermalHearthBedGameTests {
         return level.getCapability(Capabilities.ItemHandler.BLOCK, absPos, Direction.UP);
     }
 
+    private static RoomVisualSyncPayload findRoomPayload(
+            List<RoomVisualSyncPayload> payloads, String roomId) {
+        for (RoomVisualSyncPayload payload : payloads) {
+            if (roomId.equals(payload.roomId())) {
+                return payload;
+            }
+        }
+        return null;
+    }
+
     // ------------------------------------------------------------------
     // Registration, role, loot, capability, goggle
     // ------------------------------------------------------------------
@@ -324,6 +335,15 @@ public final class ThermalHearthBedGameTests {
 
         h.assertTrue(bed.isLocked(), "first committed step must lock the raw iron batch");
         h.assertTrue(bed.getInputStack().isEmpty(), "locked batch must consume the raw iron from the input slot");
+        h.assertTrue(bed.isBatchLocked()
+                        && bed.lockedMode() == ThermalHearthBedBlockEntity.ProcessMode.SMELT
+                        && bed.lockedInputCount() == 1,
+                "locked smelt batch must expose locked state for the client renderer");
+        CompoundTag syncedTag = bed.getUpdateTag(level.registryAccess());
+        h.assertTrue(syncedTag.getBoolean("Locked")
+                        && "SMELT".equals(syncedTag.getString("LockedMode"))
+                        && syncedTag.getInt("LockedInputCount") == 1,
+                "getUpdateTag must serialize Locked/LockedMode/LockedInputCount for client rendering");
         h.assertTrue(bed.progress() > 0.0 && bed.progress() < 1.0,
                 "first committed step must advance smelt progress, got " + bed.progress());
         h.assertTrue(!bed.isScorched(), "120 C room must not scorch the bed");
@@ -687,9 +707,10 @@ public final class ThermalHearthBedGameTests {
         h.assertTrue(handler.insertItem(FireboxGrateBlockEntity.SLOT_COAL,
                 new ItemStack(Items.CHARCOAL, 1), false).isEmpty(), "second charcoal insert must succeed");
         CompoundTag saved = be.saveWithoutMetadata(level.registryAccess());
+        be.setItem(FireboxGrateBlockEntity.SLOT_COAL, ItemStack.EMPTY);
         be.setItem(FireboxGrateBlockEntity.SLOT_COAL, new ItemStack(Items.COAL, 1));
         h.assertTrue(be.getItem(FireboxGrateBlockEntity.SLOT_COAL).is(Items.COAL),
-                "coal replacement should read back as coal");
+                "coal replacement should read back as coal after clearing charcoal");
         be.loadWithComponents(saved, level.registryAccess());
         h.assertTrue(be.getItem(FireboxGrateBlockEntity.SLOT_COAL).is(Items.CHARCOAL)
                         && be.getItem(FireboxGrateBlockEntity.SLOT_COAL).getCount() == 2,
@@ -705,6 +726,70 @@ public final class ThermalHearthBedGameTests {
         be.teardownOnce();
         h.assertTrue(droppedCount(level, fireboxAbs, Items.CHARCOAL) == 2,
                 "second firebox teardown must not duplicate charcoal drops");
+        h.succeed();
+    }
+
+    @GameTest(templateNamespace = SpaceIndustryMod.MOD_ID, template = TEMPLATE)
+    public static void fireboxRejectsMixedCoalAndCharcoalIdentity(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        BlockPos fireboxRel = new BlockPos(2, 2, 2);
+        h.setBlock(fireboxRel, ModBlocks.FIREBOX_GRATE.get().defaultBlockState());
+        BlockPos fireboxAbs = h.absolutePos(fireboxRel);
+        FireboxGrateBlockEntity be = (FireboxGrateBlockEntity) level.getBlockEntity(fireboxAbs);
+        h.assertTrue(be != null, "firebox BE must exist");
+        IItemHandler handler = itemHandler(level, fireboxAbs);
+        h.assertTrue(handler != null, "firebox must expose ItemHandler capability");
+
+        // Coal loaded: mixed charcoal must be rejected at every container boundary.
+        h.assertTrue(handler.insertItem(FireboxGrateBlockEntity.SLOT_COAL,
+                new ItemStack(Items.COAL, 3), false).isEmpty(), "coal insert must succeed");
+        h.assertTrue(be.canPlaceItem(FireboxGrateBlockEntity.SLOT_COAL, new ItemStack(Items.COAL)),
+                "canPlaceItem must accept matching coal while coal is buffered");
+        h.assertTrue(!be.canPlaceItem(FireboxGrateBlockEntity.SLOT_COAL, new ItemStack(Items.CHARCOAL)),
+                "canPlaceItem must reject charcoal while coal is buffered");
+        ItemStack rejectedCharcoal = handler.insertItem(FireboxGrateBlockEntity.SLOT_COAL,
+                new ItemStack(Items.CHARCOAL, 2), false);
+        h.assertTrue(rejectedCharcoal.is(Items.CHARCOAL) && rejectedCharcoal.getCount() == 2,
+                "insertItem must reject charcoal untouched while coal is buffered, got " + rejectedCharcoal);
+        be.setItem(FireboxGrateBlockEntity.SLOT_COAL, new ItemStack(Items.CHARCOAL, 4));
+        h.assertTrue(be.getItem(FireboxGrateBlockEntity.SLOT_COAL).is(Items.COAL)
+                        && be.getItem(FireboxGrateBlockEntity.SLOT_COAL).getCount() == 3
+                        && be.fireboxState().coalSlotCount() == 3,
+                "setItem must not relabel existing coal or corrupt its count, got " + be.getItem(0));
+        ((IItemHandlerModifiable) handler).setStackInSlot(FireboxGrateBlockEntity.SLOT_COAL,
+                new ItemStack(Items.CHARCOAL, 10));
+        h.assertTrue(be.getItem(FireboxGrateBlockEntity.SLOT_COAL).is(Items.COAL)
+                        && be.getItem(FireboxGrateBlockEntity.SLOT_COAL).getCount() == 3
+                        && be.fireboxState().coalSlotCount() == 3,
+                "setStackInSlot must not relabel buffered coal, got " + be.getItem(0));
+        be.setItem(FireboxGrateBlockEntity.SLOT_COAL, new ItemStack(Items.COAL, 5));
+        h.assertTrue(be.getItem(FireboxGrateBlockEntity.SLOT_COAL).is(Items.COAL)
+                        && be.getItem(FireboxGrateBlockEntity.SLOT_COAL).getCount() == 5
+                        && be.fireboxState().coalSlotCount() == 5,
+                "setItem with matching coal must still update the buffered count");
+
+        // Clear, then mirror: charcoal loaded must reject incoming coal.
+        be.setItem(FireboxGrateBlockEntity.SLOT_COAL, ItemStack.EMPTY);
+        h.assertTrue(be.getItem(FireboxGrateBlockEntity.SLOT_COAL).isEmpty(),
+                "empty setItem must still clear the fuel slot");
+        h.assertTrue(handler.insertItem(FireboxGrateBlockEntity.SLOT_COAL,
+                new ItemStack(Items.CHARCOAL, 2), false).isEmpty(), "charcoal insert must succeed");
+        h.assertTrue(!be.canPlaceItem(FireboxGrateBlockEntity.SLOT_COAL, new ItemStack(Items.COAL)),
+                "canPlaceItem must reject coal while charcoal is buffered");
+        ItemStack rejectedCoal = handler.insertItem(FireboxGrateBlockEntity.SLOT_COAL,
+                new ItemStack(Items.COAL, 2), false);
+        h.assertTrue(rejectedCoal.is(Items.COAL) && rejectedCoal.getCount() == 2,
+                "insertItem must reject coal untouched while charcoal is buffered, got " + rejectedCoal);
+        be.setItem(FireboxGrateBlockEntity.SLOT_COAL, new ItemStack(Items.COAL, 4));
+        h.assertTrue(be.getItem(FireboxGrateBlockEntity.SLOT_COAL).is(Items.CHARCOAL)
+                        && be.getItem(FireboxGrateBlockEntity.SLOT_COAL).getCount() == 2
+                        && be.fireboxState().coalSlotCount() == 2,
+                "setItem must not relabel existing charcoal or corrupt its count, got " + be.getItem(0));
+        ((IItemHandlerModifiable) handler).setStackInSlot(FireboxGrateBlockEntity.SLOT_COAL,
+                new ItemStack(Items.COAL, 7));
+        h.assertTrue(be.getItem(FireboxGrateBlockEntity.SLOT_COAL).is(Items.CHARCOAL)
+                        && be.getItem(FireboxGrateBlockEntity.SLOT_COAL).getCount() == 2,
+                "setStackInSlot must not relabel buffered charcoal, got " + be.getItem(0));
         h.succeed();
     }
 
@@ -728,6 +813,7 @@ public final class ThermalHearthBedGameTests {
         PressureReliefValveBlockEntity valve = (PressureReliefValveBlockEntity) level.getBlockEntity(valveAbs);
         h.assertTrue(loop != null && valve != null, "twin-room loop and relief valve must exist");
         double defaultSetpoint = mgr.params().steamParams().pReliefDefaultKpa();
+        double maxKpa = mgr.params().steamParams().pMaxKpa();
 
         h.assertTrue(loop.reliefSetpointKpa() == defaultSetpoint,
                 "forceRescan must immediately re-sync the valve setpoint (no one-step default fallback), got "
@@ -749,8 +835,22 @@ public final class ThermalHearthBedGameTests {
                         && mgr.steamLoopAt(evapAbs).reliefSetpointKpa() == defaultSetpoint + 50.0,
                 "first step after rescan must still use the valve setpoint, not the 450 kPa default");
 
+        // F4: stepping down must clamp at MIN_SETPOINT_KPA (10 kPa), never 0 kPa
+        // (which the solver/visual fallback would treat as the 450 kPa default).
+        for (int i = 0; i < 12; i++) {
+            double next = valve.adjustSetpoint(true);
+            h.assertTrue(next >= PressureReliefValveBlockEntity.MIN_SETPOINT_KPA && next <= maxKpa,
+                    "decreasing valve setpoint must stay within [MIN_SETPOINT_KPA, pMaxKpa], got " + next);
+        }
+        h.assertTrue(valve.setpointKpa() == PressureReliefValveBlockEntity.MIN_SETPOINT_KPA,
+                "stepping down below MIN_SETPOINT_KPA must clamp at 10 kPa, got " + valve.setpointKpa());
+        SteamLoopRuntime.ActiveLoop minLoop = mgr.steamLoopAt(evapAbs);
+        h.assertTrue(minLoop != null
+                        && minLoop.reliefSetpointKpa() == PressureReliefValveBlockEntity.MIN_SETPOINT_KPA,
+                "live loop must follow the clamped 10 kPa minimum, got "
+                        + (minLoop == null ? "null" : minLoop.reliefSetpointKpa()));
+
         // Corrupted / out-of-range NBT setpoints must be sanitized to a finite sane range.
-        double maxKpa = mgr.params().steamParams().pMaxKpa();
         CompoundTag tag = valve.saveWithoutMetadata(level.registryAccess());
         tag.putDouble("SetpointKpa", Double.NaN);
         valve.loadWithComponents(tag, level.registryAccess());
@@ -834,20 +934,82 @@ public final class ThermalHearthBedGameTests {
         h.assertTrue(hotSample != null && hotSample.heatStress(),
                 "12 committed steps at 160 C must arm the 3 s heatStress alert, got " + hotSample);
 
-        room.frozen = true;
-        List<RoomVisualSyncPayload> snapshots = mgr.roomVisualSnapshotsForChunk(
-                new ChunkPos(room.anchor.chunkX(), room.anchor.chunkZ()));
-        RoomVisualSyncPayload frozenPayload = null;
-        for (RoomVisualSyncPayload payload : snapshots) {
-            if (room.roomId.equals(payload.roomId())) {
-                frozenPayload = payload;
-                break;
-            }
-        }
+        // F1 regression guard: an active hot room must keep its debounced alert
+        // across a topology rescan (updateVisualSync with dt=0) and snapshot fallback.
+        String roomId = room.roomId;
+        ChunkPos roomChunk = new ChunkPos(room.anchor.chunkX(), room.anchor.chunkZ());
+        mgr.forceRescan(List.of(anchorAbs));
+        RoomVisualSyncPayload rescannedPayload = findRoomPayload(
+                mgr.roomVisualSnapshotsForChunk(roomChunk), roomId);
+        h.assertTrue(rescannedPayload != null && rescannedPayload.heatStress(),
+                "forceRescan must preserve active room heatStress=true, got " + rescannedPayload);
+        VisualSyncFilter.RoomSample rescannedSample = mgr.visualRoomSample(roomId);
+        h.assertTrue(rescannedSample != null && rescannedSample.heatStress(),
+                "forceRescan visual sample must keep active room heatStress=true, got " + rescannedSample);
+
+        RoomWorldManager.RuntimeRoom rescannedRoom = mgr.roomAt(anchorAbs);
+        h.assertTrue(rescannedRoom != null && roomId.equals(rescannedRoom.roomId),
+                "forceRescan must preserve the room runtime id");
+        rescannedRoom.frozen = true;
+        RoomVisualSyncPayload frozenPayload = findRoomPayload(
+                mgr.roomVisualSnapshotsForChunk(roomChunk), roomId);
         h.assertTrue(frozenPayload != null, "frozen room must still produce a visual snapshot");
         h.assertTrue(!frozenPayload.heatStress(),
                 "frozen room heatStress alert must clear instead of staying true indefinitely");
         mgr.loadFromSavedData(new SpaceIndustrySavedData());
+        h.succeed();
+    }
+
+    // ------------------------------------------------------------------
+    // F6: loaded lockedInputCount clamps to the locked mode's batch size
+    // ------------------------------------------------------------------
+
+    @GameTest(templateNamespace = SpaceIndustryMod.MOD_ID, template = TEMPLATE)
+    public static void hearthBedLoadClampsLockedInputCountToModeBatchSize(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        BlockPos bedRel = new BlockPos(3, 1, 3);
+        h.setBlock(bedRel, ModBlocks.THERMAL_HEARTH_BED.get().defaultBlockState());
+        BlockPos bedAbs = h.absolutePos(bedRel);
+        ThermalHearthBedBlockEntity bed = (ThermalHearthBedBlockEntity) level.getBlockEntity(bedAbs);
+        h.assertTrue(bed != null, "hearth bed BE must exist");
+
+        CompoundTag dryTag = bed.saveWithoutMetadata(level.registryAccess());
+        dryTag.putBoolean("Locked", true);
+        dryTag.putString("LockedMode", "DRY");
+        dryTag.putInt("LockedInputCount", 64);
+        dryTag.putDouble("Progress", 0.5);
+        bed.loadWithComponents(dryTag, level.registryAccess());
+        h.assertTrue(bed.isBatchLocked()
+                        && bed.lockedMode() == ThermalHearthBedBlockEntity.ProcessMode.DRY
+                        && bed.lockedInputCount() == SimParams.defaults().dryerInputPerBatch()
+                        && bed.progress() == 0.5,
+                "corrupted DRY lockedInputCount must clamp to dryerInputPerBatch(), got "
+                        + bed.lockedInputCount());
+
+        CompoundTag smeltTag = bed.saveWithoutMetadata(level.registryAccess());
+        smeltTag.putBoolean("Locked", true);
+        smeltTag.putString("LockedMode", "SMELT");
+        smeltTag.putInt("LockedInputCount", 64);
+        bed.loadWithComponents(smeltTag, level.registryAccess());
+        h.assertTrue(bed.isBatchLocked()
+                        && bed.lockedMode() == ThermalHearthBedBlockEntity.ProcessMode.SMELT
+                        && bed.lockedInputCount() == ThermalHearthBedBlockEntity.SMELT_INPUT_PER_BATCH,
+                "corrupted SMELT lockedInputCount must clamp to 1, got " + bed.lockedInputCount());
+
+        CompoundTag invalidTag = bed.saveWithoutMetadata(level.registryAccess());
+        invalidTag.putBoolean("Locked", true);
+        invalidTag.putString("LockedMode", "SMELT");
+        invalidTag.putInt("LockedInputCount", 0);
+        bed.loadWithComponents(invalidTag, level.registryAccess());
+        h.assertTrue(!bed.isBatchLocked() && bed.lockedInputCount() == 0
+                        && bed.lockedMode() == ThermalHearthBedBlockEntity.ProcessMode.NONE,
+                "locked NBT with a non-positive count must clear locked state");
+
+        CompoundTag syncTag = bed.getUpdateTag(level.registryAccess());
+        h.assertTrue(!syncTag.getBoolean("Locked")
+                        && "NONE".equals(syncTag.getString("LockedMode"))
+                        && syncTag.getInt("LockedInputCount") == 0,
+                "getUpdateTag must serialize the cleared locked state, got " + syncTag);
         h.succeed();
     }
 

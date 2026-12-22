@@ -502,14 +502,17 @@ public class ThermalHearthBedBlockEntity extends BlockEntity
         processMode = parseMode(tag.getString("ProcessMode"));
         locked = tag.getBoolean("Locked");
         lockedMode = parseMode(tag.getString("LockedMode"));
-        lockedInputCount = Math.max(0, Math.min(MAX_STACK, tag.getInt("LockedInputCount")));
-        lastRoomHeatStress = tag.getBoolean("LastRoomHeatStress");
-        if (locked && (lockedMode == ProcessMode.NONE || lockedInputCount <= 0)) {
+        int loadedLockedCount = Math.max(0, tag.getInt("LockedInputCount"));
+        int expectedBatch = inputPerBatch(SimParams.defaults(), lockedMode);
+        if (!locked || expectedBatch <= 0 || loadedLockedCount <= 0) {
             locked = false;
             lockedMode = ProcessMode.NONE;
             lockedInputCount = 0;
             progress = 0.0;
+        } else {
+            lockedInputCount = Math.min(expectedBatch, loadedLockedCount);
         }
+        lastRoomHeatStress = tag.getBoolean("LastRoomHeatStress");
         if (!locked) {
             progress = 0.0;
         }
@@ -676,6 +679,18 @@ public class ThermalHearthBedBlockEntity extends BlockEntity
 
     public boolean isLocked() {
         return locked;
+    }
+
+    public boolean isBatchLocked() {
+        return locked;
+    }
+
+    public ProcessMode lockedMode() {
+        return lockedMode;
+    }
+
+    public int lockedInputCount() {
+        return lockedInputCount;
     }
 
     public double progress() {

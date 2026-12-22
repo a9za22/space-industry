@@ -239,6 +239,15 @@ public class FireboxGrateBlockEntity extends BlockEntity
         if (tornDown || level == null || level.isClientSide) {
             return;
         }
+        if (slot == SLOT_COAL) {
+            boolean incoming = stack != null && !stack.isEmpty();
+            if (fireboxState.burner().coalBuffer() > 0 && incoming
+                    && !(coalSlotCharcoal ? stack.is(Items.CHARCOAL) : stack.is(Items.COAL))) {
+                // Never relabel or convert buffered fuel: reject a mismatched
+                // incoming fuel type (or invalid item) while the slot is occupied.
+                return;
+            }
+        }
         int current = slot == SLOT_COAL
                 ? fireboxState.coalSlotCount()
                 : slot == SLOT_BRIQUETTE ? fireboxState.briquetteSlotCount() : 0;
@@ -274,6 +283,9 @@ public class FireboxGrateBlockEntity extends BlockEntity
             return false;
         }
         if (slot == SLOT_COAL) {
+            if (fireboxState.burner().coalBuffer() > 0) {
+                return coalSlotCharcoal ? stack.is(Items.CHARCOAL) : stack.is(Items.COAL);
+            }
             return stack.is(Items.COAL) || stack.is(Items.CHARCOAL);
         }
         if (slot == SLOT_BRIQUETTE) {

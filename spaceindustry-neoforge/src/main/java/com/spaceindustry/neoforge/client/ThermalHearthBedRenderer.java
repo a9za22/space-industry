@@ -18,12 +18,13 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 
 /**
- * Client-only 3D renderer for {@code thermal_hearth_bed}: lays the input and
- * output item stacks flat on the low hearth slab and tints them continuously
- * with room temperature / progress (ore: cold grey -> dark red -> orange;
- * wheat: green -> gold -> scorch brown). Scorched items darken and hot active
- * items render full-bright while particles supply the smoke/heat wisps. Uses
- * only vanilla matrices/light and vertex-color tinting (no post-processing).
+ * Client-only 3D renderer for {@code thermal_hearth_bed}: lays the locked
+ * in-flight batch, waiting input and output item stacks flat on the low hearth
+ * slab and tints them continuously with room temperature / progress (ore: cold
+ * grey -> dark red -> orange; wheat: green -> gold -> scorch brown). Scorched
+ * items darken and hot active items render full-bright while particles supply
+ * the smoke/heat wisps. Uses only vanilla matrices/light and vertex-color
+ * tinting (no post-processing).
  */
 public class ThermalHearthBedRenderer implements BlockEntityRenderer<ThermalHearthBedBlockEntity> {
     private static final float SLAB_TOP_Y = 0.27f;
@@ -52,7 +53,11 @@ public class ThermalHearthBedRenderer implements BlockEntityRenderer<ThermalHear
         }
         ItemStack input = bed.getInputStack();
         ItemStack output = bed.getOutputStack();
-        if (input.isEmpty() && output.isEmpty()) {
+        ItemStack inFlight = lockedBatchStack(bed);
+        int visible = (inFlight.isEmpty() ? 0 : 1)
+                + (input.isEmpty() ? 0 : 1)
+                + (output.isEmpty() ? 0 : 1);
+        if (visible == 0) {
             return;
         }
         Level level = bed.getLevel();
@@ -63,19 +68,38 @@ public class ThermalHearthBedRenderer implements BlockEntityRenderer<ThermalHear
                 ? LightTexture.FULL_BRIGHT : packedLight;
         float pulse = (float) (0.90 + 0.10 * Math.sin(gameTime * 0.25));
         int seedBase = bed.getBlockPos() == null ? 0 : bed.getBlockPos().hashCode();
+        float[] xs = visible == 1
+                ? new float[]{0.5f}
+                : visible == 2 ? new float[]{0.32f, 0.68f} : new float[]{0.25f, 0.5f, 0.75f};
 
+        int cursor = 0;
+        if (!inFlight.isEmpty()) {
+            float x = xs[cursor++];
+            float[] tint = scaleTint(tintForInput(bed, inFlight), scorched ? 1.0f : pulse);
+            renderLaidFlat(poseStack, bufferSource, inFlight, x, 0.5f, 200.0f, seedBase,
+                    light, packedOverlay, tint, level);
+        }
         if (!input.isEmpty()) {
-            float x = output.isEmpty() ? 0.5f : 0.32f;
+            float x = xs[cursor++];
             float[] tint = scaleTint(tintForInput(bed, input), scorched ? 1.0f : pulse);
-            renderLaidFlat(poseStack, bufferSource, input, x, 0.5f, 200.0f, seedBase,
+            renderLaidFlat(poseStack, bufferSource, input, x, 0.5f, 200.0f, seedBase + 11,
                     light, packedOverlay, tint, level);
         }
         if (!output.isEmpty()) {
-            float x = input.isEmpty() ? 0.5f : 0.68f;
+            float x = xs[cursor];
             float[] base = scorched ? SCORCHED_OUTPUT : NEUTRAL;
             renderLaidFlat(poseStack, bufferSource, output, x, 0.5f, 20.0f, seedBase + 17,
                     packedLight, packedOverlay, base, level);
         }
+    }
+
+    private static ItemStack lockedBatchStack(ThermalHearthBedBlockEntity bed) {
+        if (!bed.isBatchLocked() || bed.lockedInputCount() <= 0) {
+            return ItemStack.EMPTY;
+        }
+        return bed.lockedMode() == ProcessMode.DRY
+                ? new ItemStack(Items.WHEAT, bed.lockedInputCount())
+                : new ItemStack(Items.RAW_IRON, bed.lockedInputCount());
     }
 
     private void renderLaidFlat(PoseStack poseStack, MultiBufferSource bufferSource, ItemStack stack,
@@ -101,9 +125,7 @@ public class ThermalHearthBedRenderer implements BlockEntityRenderer<ThermalHear
         }
         double tempC = bed.lastTempC();
         double progress = clamp(bed.progress());
-        boolean dry = bed.processMode() == ProcessMode.DRY
-                || stack.is(Items.WHEAT)
-                || stack.is(ModItems.BIOMASS_BRIQUETTE.get());
+        boolean dry = stack.is(Items.WHEAT) || stack.is(ModItems.BIOMASS_BRIQUETTE.get());
         if (dry) {
             double tempFactor = clamp((tempC - 35.0) / 27.0);
             double t = clamp(0.45 * tempFactor + 0.55 * progress);
