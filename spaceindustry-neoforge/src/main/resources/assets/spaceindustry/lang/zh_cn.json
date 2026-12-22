@@ -1,0 +1,10 @@
+{
+  "itemGroup.spaceindustry": "空间工业：初燃",
+  "block.spaceindustry.burner_core": "燃烧炉芯",
+  "block.spaceindustry.smelting_bench": "冶炼台",
+  "block.spaceindustry.crop_bed": "温室苗床",
+  "block.spaceindustry.biomass_dryer": "生物质烘干台",
+  "block.spaceindustry.heat_grille": "换热格栅",
+  "block.spaceindustry.thermal_duct": "导热风管",
+  "item.spaceindustry.engineering_analyzer": "工程分析仪"
+}

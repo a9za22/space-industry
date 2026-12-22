@@ -1,0 +1,180 @@
+{
+  "variants": {
+    "facing=north,opening=0": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 0
+    },
+    "facing=north,opening=1": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 0
+    },
+    "facing=north,opening=2": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 0
+    },
+    "facing=north,opening=3": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 0
+    },
+    "facing=north,opening=4": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 0
+    },
+    "facing=north,opening=5": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 0
+    },
+    "facing=north,opening=6": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 0
+    },
+    "facing=north,opening=7": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 0
+    },
+    "facing=north,opening=8": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 0
+    },
+    "facing=north,opening=9": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 0
+    },
+    "facing=north,opening=10": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 0
+    },
+    "facing=east,opening=0": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 90
+    },
+    "facing=east,opening=1": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 90
+    },
+    "facing=east,opening=2": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 90
+    },
+    "facing=east,opening=3": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 90
+    },
+    "facing=east,opening=4": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 90
+    },
+    "facing=east,opening=5": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 90
+    },
+    "facing=east,opening=6": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 90
+    },
+    "facing=east,opening=7": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 90
+    },
+    "facing=east,opening=8": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 90
+    },
+    "facing=east,opening=9": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 90
+    },
+    "facing=east,opening=10": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 90
+    },
+    "facing=south,opening=0": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 180
+    },
+    "facing=south,opening=1": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 180
+    },
+    "facing=south,opening=2": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 180
+    },
+    "facing=south,opening=3": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 180
+    },
+    "facing=south,opening=4": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 180
+    },
+    "facing=south,opening=5": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 180
+    },
+    "facing=south,opening=6": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 180
+    },
+    "facing=south,opening=7": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 180
+    },
+    "facing=south,opening=8": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 180
+    },
+    "facing=south,opening=9": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 180
+    },
+    "facing=south,opening=10": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 180
+    },
+    "facing=west,opening=0": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 270
+    },
+    "facing=west,opening=1": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 270
+    },
+    "facing=west,opening=2": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 270
+    },
+    "facing=west,opening=3": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 270
+    },
+    "facing=west,opening=4": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 270
+    },
+    "facing=west,opening=5": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 270
+    },
+    "facing=west,opening=6": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 270
+    },
+    "facing=west,opening=7": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 270
+    },
+    "facing=west,opening=8": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 270
+    },
+    "facing=west,opening=9": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 270
+    },
+    "facing=west,opening=10": {
+      "model": "spaceindustry:block/heat_grille",
+      "y": 270
+    }
+  }
+}

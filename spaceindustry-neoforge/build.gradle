@@ -10,12 +10,19 @@ dependencies {
     implementation project(':spaceindustry-core')
 }
 
-neoForge {
-    version = project.property('neo_version')
+def disableRecomp = project.findProperty('moddev_disable_recompilation')?.toString()?.toBoolean() ?: false
 
-    parchment {
-        minecraftVersion = project.property('parchment_minecraft_version')
-        mappingsVersion = project.property('parchment_mappings_version')
+neoForge {
+    enable {
+        version = project.property('neo_version')
+        disableRecompilation = disableRecomp
+    }
+
+    if (!disableRecomp) {
+        parchment {
+            minecraftVersion = project.property('parchment_minecraft_version')
+            mappingsVersion = project.property('parchment_mappings_version')
+        }
     }
 
     runs {
