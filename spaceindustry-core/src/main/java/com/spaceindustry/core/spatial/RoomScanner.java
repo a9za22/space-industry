@@ -21,7 +21,8 @@ import java.util.Queue;
 import java.util.Set;
 
 /**
- * Flood-fill room scanner implementing Demo v0.4 §§4.2, 5.1, 5.2, 6.3.
+ * Flood-fill room scanner implementing Demo v0.4 §§4.2, 5.1, 5.2, 6.3 and
+ * v0.5 component/farmland role detection.
  */
 public final class RoomScanner {
     private final SimParams params;
@@ -62,6 +63,96 @@ public final class RoomScanner {
     }
 
     private record FloodOutcome(RoomStatus status, Set<VoxelPos> voxels, List<String> diagnostics, Set<VoxelPos> touchedHoppers) {
+    }
+
+    /**
+     * Accumulates v0.4 device roles and v0.5 component roles found inside a CLOSED
+     * room and on the shell cells bounding it.
+     */
+    private final class ComponentCollector {
+        private final WorldView world;
+        private final Set<VoxelPos> roomVoxels;
+        private final Map<VoxelPos, SkylightResult> skylights = new LinkedHashMap<>();
+        private final Map<VoxelPos, SkylightResult> farmlandSkylights = new LinkedHashMap<>();
+        private final Map<VoxelPos, ClearanceResult> clearances = new LinkedHashMap<>();
+        private final Set<VoxelPos> burners = new LinkedHashSet<>();
+        private final Set<VoxelPos> dryers = new LinkedHashSet<>();
+        private final Set<VoxelPos> fireboxes = new LinkedHashSet<>();
+        private final Set<VoxelPos> evaporators = new LinkedHashSet<>();
+        private final Set<VoxelPos> condensers = new LinkedHashSet<>();
+        private final Set<VoxelPos> pistons = new LinkedHashSet<>();
+        private final Set<VoxelPos> reliefValves = new LinkedHashSet<>();
+        private final Set<VoxelPos> hearthBeds = new LinkedHashSet<>();
+        private final Set<VoxelPos> thermometers = new LinkedHashSet<>();
+        private final Set<VoxelPos> plateInterior = new LinkedHashSet<>();
+        private final Set<VoxelPos> plateShell = new LinkedHashSet<>();
+        private int thermalMassBrickCount;
+
+        ComponentCollector(WorldView world, Set<VoxelPos> roomVoxels) {
+            this.world = world;
+            this.roomVoxels = roomVoxels;
+        }
+
+        void recordInterior(VoxelPos v) {
+            DeviceRole role = world.getDeviceRole(v);
+            switch (role) {
+                case BURNER -> burners.add(v);
+                case DRYER -> dryers.add(v);
+                case CROP_BED -> skylights.put(v, evaluateSkylight(world, v, roomVoxels));
+                case SMELTER -> clearances.put(v, evaluateSmelterClearance(world, v));
+                case FIREBOX_GRATE -> fireboxes.add(v);
+                case EVAPORATOR_CASING -> evaporators.add(v);
+                case CONDENSER_BANK -> condensers.add(v);
+                case STEAM_PISTON -> pistons.add(v);
+                case PRESSURE_RELIEF_VALVE -> reliefValves.add(v);
+                case THERMAL_HEARTH_BED -> hearthBeds.add(v);
+                case WALL_THERMOMETER -> thermometers.add(v);
+                case FARMLAND_CROP -> farmlandSkylights.put(v, evaluateSkylight(world, v, roomVoxels));
+                case THERMAL_MASS_BRICK -> thermalMassBrickCount++;
+                case CONDUCTIVE_PLATE -> plateInterior.add(v);
+                case THERMAL_LOUVER -> {
+                    // Embedded in a wall as CellKind.GRILLE; reported via ScanNetworkResult.directGrilles.
+                }
+                case NONE, STORAGE, HOPPER -> {
+                }
+            }
+        }
+
+        void recordBoundary(VoxelPos n, boolean separatesTwoClosedRooms) {
+            DeviceRole role = world.getDeviceRole(n);
+            switch (role) {
+                case FIREBOX_GRATE -> fireboxes.add(n);
+                case CONDUCTIVE_PLATE -> {
+                    if (separatesTwoClosedRooms) {
+                        plateInterior.add(n);
+                    } else {
+                        plateShell.add(n);
+                    }
+                }
+                case EVAPORATOR_CASING -> evaporators.add(n);
+                case STEAM_PISTON -> pistons.add(n);
+                case PRESSURE_RELIEF_VALVE -> reliefValves.add(n);
+                case CONDENSER_BANK -> condensers.add(n);
+                case THERMAL_HEARTH_BED -> hearthBeds.add(n);
+                case WALL_THERMOMETER -> thermometers.add(n);
+                case THERMAL_LOUVER -> {
+                    // Embedded in a wall as CellKind.GRILLE; reported via ScanNetworkResult.directGrilles.
+                }
+                case NONE, BURNER, SMELTER, DRYER, CROP_BED, STORAGE, HOPPER, FARMLAND_CROP, THERMAL_MASS_BRICK -> {
+                }
+            }
+        }
+
+        Set<VoxelPos> conductivePlateInteriorPositions() {
+            return Set.copyOf(plateInterior);
+        }
+
+        Set<VoxelPos> conductivePlateShellPositions() {
+            // Interior classification takes precedence so the two channels stay mutually disjoint.
+            Set<VoxelPos> shell = new LinkedHashSet<>(plateShell);
+            shell.removeAll(plateInterior);
+            return Set.copyOf(shell);
+        }
     }
 
     public ScannedRoom scanRoom(WorldView world, VoxelPos seed) {
@@ -187,22 +278,10 @@ public final class RoomScanner {
             double exposedG = 0.0;
             int openExtDoors = 0;
             int unclassified = 0;
-            Map<VoxelPos, SkylightResult> skylights = new LinkedHashMap<>();
-            Map<VoxelPos, ClearanceResult> clearances = new LinkedHashMap<>();
-            Set<VoxelPos> burners = new LinkedHashSet<>();
-            Set<VoxelPos> dryers = new LinkedHashSet<>();
+            ComponentCollector collector = new ComponentCollector(world, fo.voxels());
 
             for (VoxelPos v : fo.voxels()) {
-                DeviceRole role = world.getDeviceRole(v);
-                if (role == DeviceRole.BURNER) {
-                    burners.add(v);
-                } else if (role == DeviceRole.DRYER) {
-                    dryers.add(v);
-                } else if (role == DeviceRole.CROP_BED) {
-                    skylights.put(v, evaluateSkylight(world, v, fo.voxels()));
-                } else if (role == DeviceRole.SMELTER) {
-                    clearances.put(v, evaluateSmelterClearance(world, v));
-                }
+                collector.recordInterior(v);
 
                 for (Direction6 dir : Direction6.values()) {
                     VoxelPos n = v.offset(dir);
@@ -239,10 +318,12 @@ public final class RoomScanner {
                             String key = a + ":" + b + ":" + n.asLong();
                             grilleMap.putIfAbsent(key, new GrilleLink(n, a, b, world.getGrilleOpening(n)));
                         }
+                        collector.recordBoundary(n, true);
                         // Shared wall face (including closed shared door & connected grille) has 0 passive conductance
                         continue;
                     }
 
+                    collector.recordBoundary(n, false);
                     // Exposed exterior face
                     exposedFaces++;
                     if (nk == CellKind.SOLID_WALL) {
@@ -272,8 +353,17 @@ public final class RoomScanner {
             }
             VoxelPos min = fo.voxels().stream().min(VoxelPos::compareTo).orElse(new VoxelPos(0, 0, 0));
             rooms.add(new ScannedRoom(RoomStatus.CLOSED, Set.copyOf(fo.voxels()), min, totalFaces, exposedFaces,
-                    exposedG, openExtDoors, unclassified, Map.copyOf(skylights), Map.copyOf(clearances),
-                    Set.copyOf(burners), Set.copyOf(dryers), List.copyOf(diags)));
+                    exposedG, openExtDoors, unclassified,
+                    Map.copyOf(collector.skylights), Map.copyOf(collector.clearances),
+                    Set.copyOf(collector.burners), Set.copyOf(collector.dryers), List.copyOf(diags),
+                    collector.thermalMassBrickCount,
+                    Set.copyOf(collector.fireboxes), Set.copyOf(collector.evaporators),
+                    Set.copyOf(collector.condensers), Set.copyOf(collector.pistons),
+                    Set.copyOf(collector.reliefValves), Set.copyOf(collector.hearthBeds),
+                    Set.copyOf(collector.thermometers),
+                    collector.conductivePlateInteriorPositions(),
+                    collector.conductivePlateShellPositions(),
+                    Map.copyOf(collector.farmlandSkylights)));
         }
 
         return new ScanNetworkResult(
@@ -413,7 +503,8 @@ public final class RoomScanner {
                     continue;
                 }
                 DeviceRole r = world.getDeviceRole(p);
-                String reason = (r == DeviceRole.CROP_BED) ? "被上层苗床遮挡" : "头顶无有效天窗玻璃";
+                boolean bedLike = (r == DeviceRole.CROP_BED || r == DeviceRole.FARMLAND_CROP);
+                String reason = bedLike ? "被上层苗床遮挡" : "头顶无有效天窗玻璃";
                 return new SkylightResult(bedPos, false, params.cropDarkLightMultiplier(), reason, p);
             } else {
                 if (world.blocksSkyAbove(p)) {
