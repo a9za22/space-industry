@@ -1,6 +1,7 @@
 package com.spaceindustry.core.steam;
 
 import com.spaceindustry.core.math.PiecewiseLinearCurve;
+import java.util.Objects;
 
 /**
  * Monotone piecewise-linear saturation relation between gauge pressure and
@@ -52,5 +53,21 @@ public final class SaturationCurve {
             return MAX_PRESSURE_POINT_KPA;
         }
         return tempToPressure.sample(tSatC);
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) {
+            return true;
+        }
+        if (!(o instanceof SaturationCurve other)) {
+            return false;
+        }
+        return Double.compare(maxGaugeKpa, other.maxGaugeKpa) == 0;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(Double.hashCode(maxGaugeKpa));
     }
 }

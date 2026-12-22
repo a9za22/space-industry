@@ -114,4 +114,12 @@ class SteamStateAndEosTest {
         assertNotNull(sp.steamParams());
         assertEquals(101.325, sp.steamParams().pAtmKpa(), 1e-12);
     }
+
+    @Test void defaultsPreserveValueEquality() {
+        assertEquals(new SaturationCurve(600.0), new SaturationCurve(600.0));
+        assertEquals(new SaturationCurve(600.0).hashCode(), new SaturationCurve(600.0).hashCode());
+        assertEquals(SteamParams.defaults(), SteamParams.defaults());
+        assertEquals(SimParams.defaults(), SimParams.defaults());
+        assertEquals(SimParams.defaults().hashCode(), SimParams.defaults().hashCode());
+    }
 }
