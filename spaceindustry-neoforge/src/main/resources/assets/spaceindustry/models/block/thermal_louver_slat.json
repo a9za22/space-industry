@@ -1,0 +1,21 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "spaceindustry:block/thermal_louver",
+    "all": "spaceindustry:block/thermal_louver"
+  },
+  "elements": [
+    {
+      "from": [1, 7, 7],
+      "to": [15, 9, 9],
+      "faces": {
+        "down": {"texture": "#all", "uv": [0, 0, 16, 16]},
+        "up": {"texture": "#all", "uv": [0, 0, 16, 16]},
+        "north": {"texture": "#all", "uv": [0, 0, 16, 16]},
+        "south": {"texture": "#all", "uv": [0, 0, 16, 16]},
+        "west": {"texture": "#all", "uv": [0, 0, 16, 16]},
+        "east": {"texture": "#all", "uv": [0, 0, 16, 16]}
+      }
+    }
+  ]
+}

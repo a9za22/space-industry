@@ -1,5 +1,7 @@
 package com.spaceindustry.neoforge.block.components;
 
+import com.spaceindustry.core.config.SimParams;
+import com.spaceindustry.neoforge.network.ClientVisualSyncHandler;
 import com.spaceindustry.neoforge.registry.ModBlockEntities;
 import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
 import net.minecraft.core.BlockPos;
@@ -32,9 +34,33 @@ public class ConductivePlateBlockEntity extends BlockEntity
 
     @Override
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
+        if (level != null && level.isClientSide) {
+            return addSyncedGoggleTooltip(tooltip, isPlayerSneaking);
+        }
         double tempC = ComponentLifecycle.roomTempC(level, worldPosition);
-        tooltip.add(Component.literal(String.format("定向导热板 · 表面 %.2f°C · 黑体亮度 %d",
-                tempC, BlackbodyGlow.levelForTempC(tempC))));
+        appendPlateLines(tooltip, tempC);
         return true;
+    }
+
+    /**
+     * Client-side (or GameTest-invoked) goggle rendering from the synced room
+     * temperature plus the synced {@code BLACKBODY_LEVEL} blockstate.
+     */
+    public boolean addSyncedGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
+        double tempC = level == null
+                ? SimParams.defaults().ambientTempC()
+                : ClientVisualSyncHandler.roomTempC(
+                        level.dimension(), worldPosition, SimParams.defaults().ambientTempC());
+        appendPlateLines(tooltip, tempC);
+        return true;
+    }
+
+    private void appendPlateLines(List<Component> tooltip, double tempC) {
+        BlockState state = getBlockState();
+        int glowLevel = state != null && state.hasProperty(BlackbodyGlow.BLACKBODY_LEVEL)
+                ? state.getValue(BlackbodyGlow.BLACKBODY_LEVEL)
+                : BlackbodyGlow.levelForTempC(tempC);
+        tooltip.add(Component.literal(String.format("定向导热板 · 表面 %.2f°C · 黑体亮度 %d",
+                tempC, glowLevel)));
     }
 }

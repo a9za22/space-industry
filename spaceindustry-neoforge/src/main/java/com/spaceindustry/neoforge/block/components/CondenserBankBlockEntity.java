@@ -1,6 +1,7 @@
 package com.spaceindustry.neoforge.block.components;
 
 import com.spaceindustry.core.steam.SteamFluidPortController;
+import com.spaceindustry.neoforge.network.ClientVisualSyncHandler;
 import com.spaceindustry.neoforge.registry.ModBlockEntities;
 import com.spaceindustry.neoforge.state.RoomWorldManager;
 import com.spaceindustry.neoforge.state.SteamLoopRuntime;
@@ -44,6 +45,9 @@ public class CondenserBankBlockEntity extends BlockEntity
 
     @Override
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
+        if (level != null && level.isClientSide) {
+            return addSyncedGoggleTooltip(tooltip, isPlayerSneaking);
+        }
         SteamLoopRuntime.ActiveLoop loop = liveLoop();
         if (loop == null) {
             tooltip.add(Component.literal("冷凝管排 · 未连接蒸汽回路"));
@@ -53,6 +57,22 @@ public class CondenserBankBlockEntity extends BlockEntity
         tooltip.add(Component.literal(String.format("冷凝管排 · P_low %.2f kPa · 凝水 %.3f / %.3f kg",
                 loop.state().gaugePressureLowKpa(RoomWorldManager.get((ServerLevel) level).params().steamParams()),
                 loop.state().condensateMassKg(), condCapKg)));
+        return true;
+    }
+
+    /**
+     * Client-side (or GameTest-invoked) goggle rendering from the synced loop
+     * snapshot: P_low and condensate level/capacity.
+     */
+    public boolean addSyncedGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
+        ClientVisualSyncHandler.LoopSnapshot snapshot = level == null ? null
+                : ClientVisualSyncHandler.loopAtPort(level.dimension(), worldPosition);
+        if (snapshot == null) {
+            tooltip.add(Component.literal("冷凝管排 · 未连接蒸汽回路"));
+            return true;
+        }
+        tooltip.add(Component.literal(String.format("冷凝管排 · P_low %.2f kPa · 凝水 %.3f / %.3f kg",
+                snapshot.pLowKpa(), snapshot.condKg(), snapshot.condCapKg())));
         return true;
     }
 

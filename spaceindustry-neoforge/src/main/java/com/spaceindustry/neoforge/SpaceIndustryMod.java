@@ -1,6 +1,8 @@
 package com.spaceindustry.neoforge;
 
 import com.spaceindustry.neoforge.event.RoomEventHandlers;
+import com.spaceindustry.neoforge.network.RoomVisualSyncPayload;
+import com.spaceindustry.neoforge.network.SteamLoopVisualSyncPayload;
 import com.spaceindustry.neoforge.registry.ModBlockEntities;
 import com.spaceindustry.neoforge.registry.ModBlocks;
 import com.spaceindustry.neoforge.registry.ModCreativeTabs;
@@ -10,6 +12,8 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 @Mod(SpaceIndustryMod.MOD_ID)
 public final class SpaceIndustryMod {
@@ -21,6 +25,7 @@ public final class SpaceIndustryMod {
         ModItems.ITEMS.register(modEventBus);
         ModCreativeTabs.TABS.register(modEventBus);
         modEventBus.addListener(SpaceIndustryMod::registerCapabilities);
+        modEventBus.addListener(SpaceIndustryMod::registerPayloads);
 
         NeoForge.EVENT_BUS.addListener(RoomEventHandlers::onLevelTickPost);
         NeoForge.EVENT_BUS.addListener(RoomEventHandlers::onBlockBreak);
@@ -38,5 +43,13 @@ public final class SpaceIndustryMod {
                 ModBlockEntities.CONDENSER_BANK.get(), (be, side) -> be.getFluidHandler(side));
         event.registerBlockEntity(Capabilities.ItemHandler.BLOCK,
                 ModBlockEntities.FIREBOX_GRATE.get(), (be, side) -> be.getItemHandler(side));
+    }
+
+    private static void registerPayloads(RegisterPayloadHandlersEvent event) {
+        PayloadRegistrar registrar = event.registrar("1");
+        registrar.playToClient(RoomVisualSyncPayload.TYPE,
+                RoomVisualSyncPayload.STREAM_CODEC, RoomVisualSyncPayload::handle);
+        registrar.playToClient(SteamLoopVisualSyncPayload.TYPE,
+                SteamLoopVisualSyncPayload.STREAM_CODEC, SteamLoopVisualSyncPayload::handle);
     }
 }

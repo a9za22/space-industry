@@ -1,0 +1,21 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "minecraft:block/redstone_block",
+    "all": "minecraft:block/redstone_block"
+  },
+  "elements": [
+    {
+      "from": [7.6, 8, 7.9],
+      "to": [8.4, 15.2, 8.1],
+      "faces": {
+        "down": {"texture": "#all", "uv": [0, 0, 16, 16]},
+        "up": {"texture": "#all", "uv": [0, 0, 16, 16]},
+        "north": {"texture": "#all", "uv": [0, 0, 16, 16]},
+        "south": {"texture": "#all", "uv": [0, 0, 16, 16]},
+        "west": {"texture": "#all", "uv": [0, 0, 16, 16]},
+        "east": {"texture": "#all", "uv": [0, 0, 16, 16]}
+      }
+    }
+  ]
+}

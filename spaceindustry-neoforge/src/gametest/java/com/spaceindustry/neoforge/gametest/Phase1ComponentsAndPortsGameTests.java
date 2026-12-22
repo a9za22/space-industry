@@ -237,7 +237,17 @@ public final class Phase1ComponentsAndPortsGameTests {
         double unrelatedHeatBefore = unrelated.storedHeatU;
         Set<Long> unrelatedChunks = new HashSet<>();
         for (VoxelPos v : unrelated.voxels) {
-            unrelatedChunks.add(SteamLoopRuntime.chunkKey(v.chunkX(), v.chunkZ()));
+            int vcx = v.chunkX();
+            int vcz = v.chunkZ();
+            unrelatedChunks.add(SteamLoopRuntime.chunkKey(vcx, vcz));
+            // Match RuntimeRoom.requiredChunks: border voxels also require the
+            // adjacent chunk (its shell wall can live there).
+            int lx = Math.floorMod(v.x(), 16);
+            int lz = Math.floorMod(v.z(), 16);
+            if (lx == 0) unrelatedChunks.add(SteamLoopRuntime.chunkKey(vcx - 1, vcz));
+            if (lx == 15) unrelatedChunks.add(SteamLoopRuntime.chunkKey(vcx + 1, vcz));
+            if (lz == 0) unrelatedChunks.add(SteamLoopRuntime.chunkKey(vcx, vcz - 1));
+            if (lz == 15) unrelatedChunks.add(SteamLoopRuntime.chunkKey(vcx, vcz + 1));
         }
 
         // Locate three consecutive FULL chunks outside the unrelated room's chunk set.

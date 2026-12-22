@@ -13,6 +13,9 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -42,6 +45,9 @@ public class FireboxGrateBlockEntity extends BlockEntity
     private boolean tornDown;
     private FireboxGrateState.RemovedFuel pendingDrops;
     private final IItemHandler itemHandler = new InvWrapper(this);
+    private int clientSyncCooldown;
+    private int lastSyncedDiscreteSignature = Integer.MIN_VALUE;
+    private int lastSyncedFullSignature = Integer.MIN_VALUE;
 
     public FireboxGrateBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.FIREBOX_GRATE.get(), pos, state);
@@ -72,6 +78,30 @@ public class FireboxGrateBlockEntity extends BlockEntity
             roomTempC = room.lastTempC;
         }
         BlackbodyGlow.updateIfChanged(level, worldPosition, roomTempC);
+        if (level instanceof net.minecraft.server.level.ServerLevel server) {
+            syncClientIfNeeded(server);
+        }
+    }
+
+    private void syncClientIfNeeded(net.minecraft.server.level.ServerLevel server) {
+        int coal = fireboxState.coalSlotCount();
+        int briquette = fireboxState.briquetteSlotCount();
+        int discreteSignature = (((fireboxState.activeFuel().ordinal() * 31)
+                + coal) * 31 + briquette) * 2 + (fireboxState.isSmothered() ? 1 : 0);
+        int remainingSeconds = (int) Math.ceil(Math.max(0.0, fireboxState.remainingFuelSeconds()));
+        int fullSignature = discreteSignature * 31 + remainingSeconds;
+        boolean discreteChanged = discreteSignature != lastSyncedDiscreteSignature;
+        if (clientSyncCooldown > 0) {
+            clientSyncCooldown--;
+        }
+        if ((discreteChanged || fullSignature != lastSyncedFullSignature)
+                && (discreteChanged || clientSyncCooldown <= 0)) {
+            lastSyncedDiscreteSignature = discreteSignature;
+            lastSyncedFullSignature = fullSignature;
+            clientSyncCooldown = 10;
+            server.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(),
+                    net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
+        }
     }
 
     @Override
@@ -102,12 +132,40 @@ public class FireboxGrateBlockEntity extends BlockEntity
 
     @Override
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
+        if (level != null && level.isClientSide) {
+            return addSyncedGoggleTooltip(tooltip, isPlayerSneaking);
+        }
+        return appendFireboxLines(tooltip);
+    }
+
+    /**
+     * Client-side (or GameTest-invoked) goggle rendering from the BE-local
+     * state synced through {@link #getUpdateTag} / {@link #getUpdatePacket}.
+     */
+    public boolean addSyncedGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
+        return appendFireboxLines(tooltip);
+    }
+
+    private boolean appendFireboxLines(List<Component> tooltip) {
         tooltip.add(Component.literal("砌筑火膛栅 · 燃料 " + fireboxState.activeFuel()
                 + " · 余燃 " + String.format("%.1f", fireboxState.remainingFuelSeconds()) + " s"));
         tooltip.add(Component.literal("料槽 煤 " + fireboxState.coalSlotCount()
                 + " · 压块 " + fireboxState.briquetteSlotCount()
                 + (fireboxState.isSmothered() ? " · 闷火(>=150°C)" : "")));
+        double tempC = ComponentLifecycle.roomTempC(level, worldPosition);
+        tooltip.add(Component.literal(String.format("所在房间 %.2f°C%s",
+                tempC, tempC >= 150.0 ? " · 热应激!" : "")));
         return true;
+    }
+
+    @Override
+    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+        return saveWithoutMetadata(registries);
+    }
+
+    @Override
+    public Packet<ClientGamePacketListener> getUpdatePacket() {
+        return ClientboundBlockEntityDataPacket.create(this);
     }
 
     // ------------------------------------------------------------------

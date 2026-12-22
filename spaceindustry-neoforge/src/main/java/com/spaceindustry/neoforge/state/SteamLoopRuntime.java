@@ -94,6 +94,7 @@ public final class SteamLoopRuntime {
         private double lastSuOutput;
         private double lastRpmTarget;
         private double lastBaseCapacity;
+        private double lastDmRelief;
 
         ActiveLoop(
                 String loopId,
@@ -175,6 +176,10 @@ public final class SteamLoopRuntime {
 
         public double lastBaseCapacity() {
             return lastBaseCapacity;
+        }
+
+        public double lastDmRelief() {
+            return lastDmRelief;
         }
 
         public void setReliefSetpointKpa(double reliefSetpointKpa) {
@@ -1087,6 +1092,9 @@ public final class SteamLoopRuntime {
                 loop.lastSuOutput = m.suOutput();
                 loop.lastRpmTarget = m.rpmTarget();
                 loop.lastBaseCapacity = m.baseCapacity();
+                loop.lastDmRelief = m.dmRelief();
+            } else {
+                loop.lastDmRelief = 0.0;
             }
         }
     }

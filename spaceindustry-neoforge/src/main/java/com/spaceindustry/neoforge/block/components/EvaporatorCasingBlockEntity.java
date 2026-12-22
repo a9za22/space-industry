@@ -2,6 +2,7 @@ package com.spaceindustry.neoforge.block.components;
 
 import com.spaceindustry.core.steam.SteamFluidPortController;
 import com.spaceindustry.core.world.VoxelPos;
+import com.spaceindustry.neoforge.network.ClientVisualSyncHandler;
 import com.spaceindustry.neoforge.registry.ModBlockEntities;
 import com.spaceindustry.neoforge.registry.ModBlocks;
 import com.spaceindustry.neoforge.state.RoomWorldManager;
@@ -55,6 +56,9 @@ public class EvaporatorCasingBlockEntity extends BlockEntity
 
     @Override
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
+        if (level != null && level.isClientSide) {
+            return addSyncedGoggleTooltip(tooltip, isPlayerSneaking);
+        }
         SteamLoopRuntime.ActiveLoop loop = liveLoop();
         double tempC = ComponentLifecycle.roomTempC(level, worldPosition);
         if (loop == null) {
@@ -68,6 +72,27 @@ public class EvaporatorCasingBlockEntity extends BlockEntity
                 tempC, loop.state().gaugePressureHighKpa(RoomWorldManager.get((ServerLevel) level).params().steamParams()))));
         tooltip.add(Component.literal("水位 " + waterMb + " / " + capacityMb + " mB"
                 + (loop.state().waterMassKg() <= 0.0 && tempC > 100.0 ? " · 干烧警告!" : "")));
+        return true;
+    }
+
+    /**
+     * Client-side (or GameTest-invoked) goggle rendering from the synced loop
+     * snapshot: T_hot, P_high, water level and dry-burn warning.
+     */
+    public boolean addSyncedGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
+        ClientVisualSyncHandler.LoopSnapshot snapshot = level == null ? null
+                : ClientVisualSyncHandler.loopAtPort(level.dimension(), worldPosition);
+        if (snapshot == null) {
+            double tempC = ComponentLifecycle.roomTempC(level, worldPosition);
+            tooltip.add(Component.literal(String.format("蒸发壁 · T_hot %.2f°C · 未连接蒸汽回路", tempC)));
+            return true;
+        }
+        double tempC = snapshot.hotRoomTempC();
+        boolean dryBurn = snapshot.dryBurn() || (snapshot.waterMb() <= 0 && tempC > 100.0);
+        tooltip.add(Component.literal(String.format("蒸发壁 · T_hot %.2f°C · P_high %.2f kPa",
+                tempC, snapshot.pHighKpa())));
+        tooltip.add(Component.literal("水位 " + snapshot.waterMb() + " / " + snapshot.waterCapMb() + " mB"
+                + (dryBurn ? " · 干烧警告!" : "")));
         return true;
     }
 

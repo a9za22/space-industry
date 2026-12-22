@@ -2,6 +2,7 @@ package com.spaceindustry.neoforge.block.components;
 
 import com.spaceindustry.core.steam.SteamWorkRegime;
 import com.spaceindustry.neoforge.compat.create.SteamKineticAdapter;
+import com.spaceindustry.neoforge.network.ClientVisualSyncHandler;
 import com.spaceindustry.neoforge.registry.ModBlockEntities;
 import com.spaceindustry.neoforge.state.RoomWorldManager;
 import com.spaceindustry.neoforge.state.SteamLoopRuntime;
@@ -57,8 +58,31 @@ public class SteamPistonBlockEntity extends GeneratingKineticBlockEntity
                 && !tornDown;
     }
 
+    private ClientVisualSyncHandler.LoopSnapshot clientLoopSnapshot() {
+        if (level == null || !level.isClientSide) {
+            return null;
+        }
+        return ClientVisualSyncHandler.loopAtPort(level.dimension(), worldPosition);
+    }
+
+    private static SteamWorkRegime parseRegime(String name) {
+        try {
+            return SteamWorkRegime.valueOf(name == null ? "" : name);
+        } catch (RuntimeException e) {
+            return SteamWorkRegime.NORMAL;
+        }
+    }
+
     @Override
     public float getGeneratedSpeed() {
+        if (level != null && level.isClientSide) {
+            ClientVisualSyncHandler.LoopSnapshot snapshot = clientLoopSnapshot();
+            if (snapshot == null || snapshot.frozen()) {
+                return 0.0f;
+            }
+            return SteamKineticAdapter.generatedSpeed(
+                    parseRegime(snapshot.regime()), snapshot.rpm(), true);
+        }
         SteamLoopRuntime.ActiveLoop loop = activeLoop();
         if (!loopAvailable(loop)) {
             return 0.0f;
@@ -68,6 +92,13 @@ public class SteamPistonBlockEntity extends GeneratingKineticBlockEntity
 
     @Override
     public float calculateAddedStressCapacity() {
+        if (level != null && level.isClientSide) {
+            ClientVisualSyncHandler.LoopSnapshot snapshot = clientLoopSnapshot();
+            float cap = (snapshot == null || snapshot.frozen())
+                    ? 0.0f : (float) snapshot.baseCapacity();
+            lastCapacityProvided = cap;
+            return cap;
+        }
         SteamLoopRuntime.ActiveLoop loop = activeLoop();
         if (!loopAvailable(loop)) {
             lastCapacityProvided = 0.0f;
@@ -158,18 +189,90 @@ public class SteamPistonBlockEntity extends GeneratingKineticBlockEntity
 
     @Override
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
+        if (level != null && level.isClientSide) {
+            return addSyncedGoggleTooltip(tooltip, isPlayerSneaking);
+        }
         SteamLoopRuntime.ActiveLoop loop = activeLoop();
         if (loop == null) {
             tooltip.add(Component.literal("往复热压活塞 · 未连接蒸汽回路"));
             return true;
         }
         SteamWorkRegime regime = loop.regime();
-        tooltip.add(Component.literal(String.format("往复热压活塞 · 工况 %s · RPM %.2f · SU %.3f",
-                regime, getGeneratedSpeed(), loop.lastSuOutput())));
-        tooltip.add(Component.literal(String.format("基础容量 %.4f · P_high %.2f kPa · P_low %.2f kPa",
+        var sample = RoomWorldManager.get((ServerLevel) level).visualLoopSample(loop.loopId());
+        String warnings = sample == null ? "" : warningSuffix(
+                sample.dryBurn(), sample.surging(), sample.reliefActive(), sample.heatStress());
+        tooltip.add(Component.literal(String.format("往复热压活塞 · 工况 %s · RPM %.2f · SU %.3f%s",
+                regime, getGeneratedSpeed(), loop.lastSuOutput(), warnings)));
+        tooltip.add(Component.literal(String.format("基础容量 %.4f · P_high %.2f kPa · P_low %.2f kPa%s",
                 calculateAddedStressCapacity(),
                 loop.state().gaugePressureHighKpa(RoomWorldManager.get((ServerLevel) level).params().steamParams()),
-                loop.state().gaugePressureLowKpa(RoomWorldManager.get((ServerLevel) level).params().steamParams()))));
+                loop.state().gaugePressureLowKpa(RoomWorldManager.get((ServerLevel) level).params().steamParams()),
+                sample != null && sample.frozen() ? " · 冻结" : "")));
+        // Create's own generator stats use a client-only font lookup in
+        // LangBuilder.forGoggles; mirror the same stress figure safely on the
+        // server path while the client path calls super below.
+        appendCreateGeneratorStats(tooltip, calculateAddedStressCapacity(), getGeneratedSpeed());
         return true;
+    }
+
+    /**
+     * Client-side (or GameTest-invoked) goggle rendering from the synced loop
+     * snapshot plus Create's generator stats via {@code super.addToGoggleTooltip}.
+     */
+    public boolean addSyncedGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
+        ClientVisualSyncHandler.LoopSnapshot snapshot = level == null ? null
+                : ClientVisualSyncHandler.loopAtPort(level.dimension(), worldPosition);
+        if (snapshot == null) {
+            tooltip.add(Component.literal("往复热压活塞 · 未连接蒸汽回路"));
+            if (level != null && level.isClientSide) {
+                super.addToGoggleTooltip(tooltip, isPlayerSneaking);
+            }
+            return true;
+        }
+        String warnings = warningSuffix(
+                snapshot.dryBurn(), snapshot.surging(), snapshot.reliefActive(), snapshot.heatStress());
+        tooltip.add(Component.literal(String.format("往复热压活塞 · 工况 %s · RPM %.2f · SU %.3f%s",
+                snapshot.regime(), snapshot.rpm(), snapshot.suOutput(), warnings)));
+        tooltip.add(Component.literal(String.format("基础容量 %.4f · P_high %.2f kPa · P_low %.2f kPa%s",
+                snapshot.baseCapacity(), snapshot.pHighKpa(), snapshot.pLowKpa(),
+                snapshot.frozen() ? " · 冻结" : "")));
+        if (level != null && level.isClientSide) {
+            // Real client goggle overlay: keep Create's generator/stress stats.
+            super.addToGoggleTooltip(tooltip, isPlayerSneaking);
+        } else {
+            // Dedicated-server / GameTest invocation: same figures without
+            // touching Create's client-only LangBuilder formatting.
+            appendCreateGeneratorStats(tooltip, (float) snapshot.baseCapacity(), (float) snapshot.rpm());
+        }
+        return true;
+    }
+
+    private static void appendCreateGeneratorStats(
+            List<Component> tooltip, float baseCapacity, float theoreticalSpeed) {
+        if (Math.abs(baseCapacity) <= 1e-9f) {
+            return;
+        }
+        float stress = baseCapacity * Math.abs(theoreticalSpeed);
+        tooltip.add(Component.literal(String.format(
+                "Create 发电机应力输出 %.3f SU (容量 %.4f × |RPM| %.2f)",
+                stress, baseCapacity, Math.abs(theoreticalSpeed))));
+    }
+
+    private static String warningSuffix(
+            boolean dryBurn, boolean surging, boolean reliefActive, boolean heatStress) {
+        StringBuilder sb = new StringBuilder();
+        if (dryBurn) {
+            sb.append(" · 警告: 干烧");
+        }
+        if (surging) {
+            sb.append(" · 警告: 喘振");
+        }
+        if (reliefActive) {
+            sb.append(" · 警告: 泄压");
+        }
+        if (heatStress) {
+            sb.append(" · 警告: 热应激");
+        }
+        return sb.toString();
     }
 }

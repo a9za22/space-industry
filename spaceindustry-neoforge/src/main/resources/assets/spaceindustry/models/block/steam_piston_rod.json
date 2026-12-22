@@ -1,0 +1,21 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "minecraft:block/iron_block",
+    "all": "minecraft:block/iron_block"
+  },
+  "elements": [
+    {
+      "from": [6.5, 0, 6.5],
+      "to": [9.5, 16, 9.5],
+      "faces": {
+        "down": {"texture": "#all", "uv": [0, 0, 16, 16]},
+        "up": {"texture": "#all", "uv": [0, 0, 16, 16]},
+        "north": {"texture": "#all", "uv": [0, 0, 16, 16]},
+        "south": {"texture": "#all", "uv": [0, 0, 16, 16]},
+        "west": {"texture": "#all", "uv": [0, 0, 16, 16]},
+        "east": {"texture": "#all", "uv": [0, 0, 16, 16]}
+      }
+    }
+  ]
+}

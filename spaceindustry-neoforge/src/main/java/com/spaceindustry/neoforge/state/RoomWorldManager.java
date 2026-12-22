@@ -2,6 +2,7 @@ package com.spaceindustry.neoforge.state;
 
 import com.mojang.logging.LogUtils;
 import com.spaceindustry.core.config.SimParams;
+import com.spaceindustry.core.sim.DebouncedAlert;
 import com.spaceindustry.core.spatial.ClearanceResult;
 import com.spaceindustry.core.spatial.DuctScanResult;
 import com.spaceindustry.core.spatial.DuctScanner;
@@ -15,12 +16,18 @@ import com.spaceindustry.core.steam.ComponentThermalSteamSolver.ComponentInput;
 import com.spaceindustry.core.steam.ConductivePlateAccounting;
 import com.spaceindustry.core.steam.SolverStepResult;
 import com.spaceindustry.core.steam.SteamBranchSpec;
+import com.spaceindustry.core.steam.SteamFluidPortController;
 import com.spaceindustry.core.steam.SteamLoopState;
+import com.spaceindustry.core.steam.SteamParams;
 import com.spaceindustry.core.thermal.ThermalEdge;
 import com.spaceindustry.core.world.CellKind;
 import com.spaceindustry.core.world.Direction6;
 import com.spaceindustry.core.world.VoxelPos;
+import com.spaceindustry.neoforge.block.components.EvaporatorCasingBlock;
 import com.spaceindustry.neoforge.block.components.ThermalLouverBlock;
+import com.spaceindustry.neoforge.network.RoomVisualSyncPayload;
+import com.spaceindustry.neoforge.network.SteamLoopVisualSyncPayload;
+import com.spaceindustry.neoforge.network.VisualSyncFilter;
 import com.spaceindustry.neoforge.registry.ModBlocks;
 import com.spaceindustry.neoforge.world.MaterialClassifier;
 import com.spaceindustry.neoforge.world.NeoForgeWorldView;
@@ -29,11 +36,13 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.neoforge.network.PacketDistributor;
 import org.slf4j.Logger;
 
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -60,6 +69,13 @@ import java.util.WeakHashMap;
 public final class RoomWorldManager {
     private static final Map<ServerLevel, RoomWorldManager> INSTANCES = new WeakHashMap<>();
     private static final Logger LOGGER = LogUtils.getLogger();
+    private static final double ROOM_HEAT_STRESS_ON_C = 150.0;
+    private static final double ROOM_HEAT_STRESS_OFF_C = 140.0;
+    private static final double SURGE_RATIO_ON = 0.5;
+    private static final double SURGE_RATIO_OFF = 0.4;
+    private static final double DRY_BURN_TEMP_C = 100.0;
+    private static final double FLAG_ON = 0.5;
+    private static final double FLAG_OFF = 0.4;
 
     private final ServerLevel level;
     private final SimParams params = SimParams.defaults();
@@ -88,6 +104,29 @@ public final class RoomWorldManager {
     private long tickCounter;
     private double maxSubstepResidualPerSec;
     private double maxMassResidualKg;
+
+    private final Map<String, VisualSyncFilter.RoomSample> latestRoomSamples = new LinkedHashMap<>();
+    private final Map<String, VisualSyncFilter.LoopSample> latestLoopSamples = new LinkedHashMap<>();
+    private final Map<String, VisualSyncFilter.RoomSample> lastEmittedRoomSamples = new LinkedHashMap<>();
+    private final Map<String, VisualSyncFilter.LoopSample> lastEmittedLoopSamples = new LinkedHashMap<>();
+    private final Map<String, DebouncedAlert> roomHeatAlerts = new LinkedHashMap<>();
+    private final Map<String, LoopVisualTracker> loopVisualTrackers = new LinkedHashMap<>();
+    private final Map<String, Integer> roomEmitCounts = new LinkedHashMap<>();
+    private final Map<String, Integer> loopEmitCounts = new LinkedHashMap<>();
+    private int totalRoomEmits;
+    private int totalLoopEmits;
+
+    private static final class LoopVisualTracker {
+        final DebouncedAlert reliefAlert;
+        final DebouncedAlert surgeAlert;
+        final DebouncedAlert dryBurnAlert;
+
+        LoopVisualTracker(double debounceSeconds) {
+            this.reliefAlert = new DebouncedAlert(FLAG_ON, FLAG_OFF, true, debounceSeconds);
+            this.surgeAlert = new DebouncedAlert(SURGE_RATIO_ON, SURGE_RATIO_OFF, true, debounceSeconds);
+            this.dryBurnAlert = new DebouncedAlert(FLAG_ON, FLAG_OFF, true, debounceSeconds);
+        }
+    }
 
     public record GrilleFlow(VoxelPos pos, String roomAId, String roomBId, double opening, double powerAToB) {
     }
@@ -292,6 +331,7 @@ public final class RoomWorldManager {
         rescanCooldownTicks = -1;
         maxSubstepResidualPerSec = 0.0;
         maxMassResidualKg = 0.0;
+        clearVisualSyncState();
 
         for (SpaceIndustrySavedData.PersistedRoom pr : data.rooms()) {
             ScannedRoom placeholder = ScannedRoom.simple(pr.status(), pr.voxels(), 0, 0, pr.exposedConductance());
@@ -626,6 +666,9 @@ public final class RoomWorldManager {
 
         observedFlows.clear();
         persistToSavedData();
+        // Emit the fresh topology snapshot for goggle/visual clients; alerts
+        // are not advanced without a committed thermal step.
+        updateVisualSync(List.of(), List.of(), 0.0);
         return network;
     }
 
@@ -900,6 +943,7 @@ public final class RoomWorldManager {
         savedData.addEnvLoss(sumEnv);
         savedData.addDuctLoss(sumDuct);
         steamLoops.afterCommittedStep(activeLoopList, res.loopMetrics());
+        updateVisualSync(active, activeLoopList, dt);
 
         // Observed flows are transient: rebuilt after each committed step from
         // authoritative edges; they never drive topology.
@@ -916,6 +960,308 @@ public final class RoomWorldManager {
             }
         }
         persistToSavedData();
+    }
+
+    // ------------------------------------------------------------------
+    // Bandwidth-capped client visual sync (design §6.1)
+    // ------------------------------------------------------------------
+
+    public VisualSyncFilter.LoopSample visualLoopSample(String loopId) {
+        return loopId == null ? null : latestLoopSamples.get(loopId);
+    }
+
+    public VisualSyncFilter.RoomSample visualRoomSample(String roomId) {
+        return roomId == null ? null : latestRoomSamples.get(roomId);
+    }
+
+    public int loopVisualEmitCount(String loopId) {
+        return loopId == null ? 0 : loopEmitCounts.getOrDefault(loopId, 0);
+    }
+
+    public int roomVisualEmitCount(String roomId) {
+        return roomId == null ? 0 : roomEmitCounts.getOrDefault(roomId, 0);
+    }
+
+    public int totalLoopVisualEmits() {
+        return totalLoopEmits;
+    }
+
+    public int totalRoomVisualEmits() {
+        return totalRoomEmits;
+    }
+
+    private void clearVisualSyncState() {
+        latestRoomSamples.clear();
+        latestLoopSamples.clear();
+        lastEmittedRoomSamples.clear();
+        lastEmittedLoopSamples.clear();
+        roomHeatAlerts.clear();
+        loopVisualTrackers.clear();
+        roomEmitCounts.clear();
+        loopEmitCounts.clear();
+        totalRoomEmits = 0;
+        totalLoopEmits = 0;
+    }
+
+    /**
+     * Evaluates the dirty-threshold filter for every tracked room and steam loop
+     * and emits payloads to players tracking the relevant chunks only when the
+     * filter accepts the snapshot. Called after every committed thermal substep
+     * (4 Hz) and once after topology rescans; discrete flag flips and the first
+     * snapshot emit immediately.
+     */
+    private void updateVisualSync(
+            List<RuntimeRoom> activeRooms,
+            List<SteamLoopRuntime.ActiveLoop> activeLoops,
+            double dt) {
+        Set<String> activeRoomIds = new HashSet<>();
+        if (activeRooms != null) {
+            for (RuntimeRoom rr : activeRooms) {
+                if (rr.roomId != null) {
+                    activeRoomIds.add(rr.roomId);
+                }
+            }
+        }
+        Set<String> activeLoopIds = new HashSet<>();
+        if (activeLoops != null) {
+            for (SteamLoopRuntime.ActiveLoop loop : activeLoops) {
+                activeLoopIds.add(loop.loopId());
+            }
+        }
+
+        Set<String> liveRoomIds = new LinkedHashSet<>();
+        for (RuntimeRoom rr : rooms.values()) {
+            if (rr.roomId == null || rr.anchor == null) {
+                continue;
+            }
+            liveRoomIds.add(rr.roomId);
+            VisualSyncFilter.RoomSample sample =
+                    computeRoomSample(rr, activeRoomIds.contains(rr.roomId), dt);
+            latestRoomSamples.put(rr.roomId, sample);
+            VisualSyncFilter.RoomSample previous = lastEmittedRoomSamples.get(rr.roomId);
+            if (VisualSyncFilter.shouldEmitRoom(previous, sample)) {
+                RoomVisualSyncPayload payload = buildRoomPayload(rr, sample);
+                sendRoomPayload(payload, rr);
+                lastEmittedRoomSamples.put(rr.roomId, sample);
+                roomEmitCounts.merge(rr.roomId, 1, Integer::sum);
+                totalRoomEmits++;
+            }
+        }
+        latestRoomSamples.keySet().retainAll(liveRoomIds);
+        lastEmittedRoomSamples.keySet().retainAll(liveRoomIds);
+        roomHeatAlerts.keySet().retainAll(liveRoomIds);
+
+        Set<String> liveLoopIds = new LinkedHashSet<>();
+        for (SteamLoopRuntime.ActiveLoop loop : steamLoops.loops()) {
+            liveLoopIds.add(loop.loopId());
+            VisualSyncFilter.LoopSample sample =
+                    computeLoopSample(loop, activeLoopIds.contains(loop.loopId()), dt);
+            latestLoopSamples.put(loop.loopId(), sample);
+            VisualSyncFilter.LoopSample previous = lastEmittedLoopSamples.get(loop.loopId());
+            if (VisualSyncFilter.shouldEmitLoop(previous, sample)) {
+                SteamLoopVisualSyncPayload payload = buildLoopPayload(loop, sample);
+                sendLoopPayload(payload, loop);
+                lastEmittedLoopSamples.put(loop.loopId(), sample);
+                loopEmitCounts.merge(loop.loopId(), 1, Integer::sum);
+                totalLoopEmits++;
+            }
+        }
+        latestLoopSamples.keySet().retainAll(liveLoopIds);
+        lastEmittedLoopSamples.keySet().retainAll(liveLoopIds);
+        loopVisualTrackers.keySet().retainAll(liveLoopIds);
+    }
+
+    private VisualSyncFilter.RoomSample computeRoomSample(
+            RuntimeRoom rr, boolean updateAlert, double dt) {
+        DebouncedAlert heatAlert = roomHeatAlerts.computeIfAbsent(rr.roomId,
+                id -> new DebouncedAlert(
+                        ROOM_HEAT_STRESS_ON_C, ROOM_HEAT_STRESS_OFF_C, true,
+                        params.alertDebounceSeconds()));
+        boolean heatStress;
+        if (updateAlert && dt > 0.0) {
+            heatStress = heatAlert.update(rr.lastTempC, dt);
+        } else {
+            heatStress = heatAlert.isActive();
+        }
+        String status = rr.status == null ? "" : rr.status.name();
+        return new VisualSyncFilter.RoomSample(rr.lastTempC, heatStress, rr.frozen, status);
+    }
+
+    private VisualSyncFilter.LoopSample computeLoopSample(
+            SteamLoopRuntime.ActiveLoop loop, boolean updateAlerts, double dt) {
+        SteamParams sp = params.steamParams();
+        SteamLoopState state = loop.state();
+        double pHigh = state.gaugePressureHighKpa(sp);
+        double pLow = state.gaugePressureLowKpa(sp);
+        RuntimeRoom hotRoom = loop.hotRoomId() == null ? null : rooms.get(loop.hotRoomId());
+        RuntimeRoom coldRoom = loop.coldRoomId() == null ? null : rooms.get(loop.coldRoomId());
+        double hotTemp = hotRoom != null ? hotRoom.lastTempC : params.ambientTempC();
+        double coldTemp = coldRoom != null ? coldRoom.lastTempC : params.ambientTempC();
+        boolean frozenLoop = loop.frozen() || loop.needsReloadVerification();
+
+        LoopVisualTracker tracker = loopVisualTrackers.computeIfAbsent(loop.loopId(),
+                id -> new LoopVisualTracker(params.alertDebounceSeconds()));
+        boolean reliefActive;
+        boolean surging;
+        boolean dryBurn;
+        if (updateAlerts && dt > 0.0) {
+            double venting = loop.lastDmRelief() > 1e-12 ? 1.0 : 0.0;
+            reliefActive = tracker.reliefAlert.update(venting, dt);
+            double ratio = pHigh > 1e-9 ? Math.max(0.0, pLow) / pHigh : 0.0;
+            if (!Double.isFinite(ratio)) {
+                ratio = 0.0;
+            }
+            surging = tracker.surgeAlert.update(Math.min(1.0, ratio), dt);
+            double dry = (state.waterMassKg() <= 1e-9 && hotTemp > DRY_BURN_TEMP_C) ? 1.0 : 0.0;
+            dryBurn = tracker.dryBurnAlert.update(dry, dt);
+        } else {
+            reliefActive = tracker.reliefAlert.isActive();
+            surging = tracker.surgeAlert.isActive();
+            dryBurn = tracker.dryBurnAlert.isActive();
+        }
+        DebouncedAlert hotAlert = hotRoom == null ? null : roomHeatAlerts.get(hotRoom.roomId);
+        boolean heatStress = hotAlert != null && hotAlert.isActive();
+        String regime = loop.regime() == null ? "" : loop.regime().name();
+        return new VisualSyncFilter.LoopSample(
+                pHigh, pLow, loop.lastRpmTarget(), loop.lastSuOutput(),
+                dryBurn, reliefActive, surging, heatStress, frozenLoop,
+                regime, effectiveReliefSetpoint(loop), hotTemp, coldTemp);
+    }
+
+    private double effectiveReliefSetpoint(SteamLoopRuntime.ActiveLoop loop) {
+        double setpoint = loop.reliefSetpointKpa();
+        return setpoint > 0.0 ? setpoint : params.steamParams().pReliefDefaultKpa();
+    }
+
+    private RoomVisualSyncPayload buildRoomPayload(
+            RuntimeRoom rr, VisualSyncFilter.RoomSample sample) {
+        int minX = rr.anchor.x();
+        int minY = rr.anchor.y();
+        int minZ = rr.anchor.z();
+        int maxX = rr.anchor.x();
+        int maxY = rr.anchor.y();
+        int maxZ = rr.anchor.z();
+        if (rr.voxels != null && !rr.voxels.isEmpty()) {
+            minX = Integer.MAX_VALUE;
+            minY = Integer.MAX_VALUE;
+            minZ = Integer.MAX_VALUE;
+            maxX = Integer.MIN_VALUE;
+            maxY = Integer.MIN_VALUE;
+            maxZ = Integer.MIN_VALUE;
+            for (VoxelPos v : rr.voxels) {
+                minX = Math.min(minX, v.x());
+                minY = Math.min(minY, v.y());
+                minZ = Math.min(minZ, v.z());
+                maxX = Math.max(maxX, v.x());
+                maxY = Math.max(maxY, v.y());
+                maxZ = Math.max(maxZ, v.z());
+            }
+        }
+        String status = rr.status == null ? "" : rr.status.name();
+        return new RoomVisualSyncPayload(
+                rr.roomId, NeoForgeWorldView.toBlockPos(rr.anchor), minX, minY, minZ, maxX, maxY, maxZ,
+                rr.lastTempC, rr.prevTempC, status, rr.frozen, sample.heatStress());
+    }
+
+    private SteamLoopVisualSyncPayload buildLoopPayload(
+            SteamLoopRuntime.ActiveLoop loop, VisualSyncFilter.LoopSample sample) {
+        SteamLoopState state = loop.state();
+        List<BlockPos> ports = new ArrayList<>(loop.portCells().size());
+        for (VoxelPos cell : loop.portCells()) {
+            ports.add(NeoForgeWorldView.toBlockPos(cell));
+        }
+        ports.sort(Comparator.comparingLong(BlockPos::asLong));
+        int casings = evaporatorCasingCount(loop);
+        int waterCapMb = SteamFluidPortController.waterTankCapacityMb(casings);
+        int waterMb = SteamFluidPortController.availableMillibuckets(state.waterMassKg());
+        double condCapKg = loop.condenserPipes() * params.steamParams().condCapKgPerPipe();
+        double deltaP = Math.max(0.0, sample.pHighKpa() - sample.pLowKpa());
+        return new SteamLoopVisualSyncPayload(
+                loop.loopId(), ports,
+                sample.pHighKpa(), sample.pLowKpa(), deltaP,
+                sample.rpm(), sample.suOutput(), loop.lastBaseCapacity(),
+                state.waterMassKg(), state.condensateMassKg(),
+                waterMb, waterCapMb, condCapKg,
+                sample.reliefSetpointKpa(), sample.hotRoomTempC(), sample.coldRoomTempC(),
+                sample.regime(),
+                sample.dryBurn(), sample.reliefActive(), sample.surging(),
+                sample.heatStress(), sample.frozen());
+    }
+
+    private int evaporatorCasingCount(SteamLoopRuntime.ActiveLoop loop) {
+        int count = 0;
+        for (VoxelPos cell : loop.portCells()) {
+            BlockPos pos = NeoForgeWorldView.toBlockPos(cell);
+            if (level.isLoaded(pos) && level.getBlockState(pos).getBlock() instanceof EvaporatorCasingBlock) {
+                count++;
+            }
+        }
+        if (count <= 0) {
+            count = Math.max(1, (int) Math.round(loop.plateArea()));
+        }
+        return count;
+    }
+
+    private void sendRoomPayload(RoomVisualSyncPayload payload, RuntimeRoom rr) {
+        for (long key : chunksOfVoxels(rr.voxels, rr.anchor)) {
+            sendTrackingChunkPayload(key, payload);
+        }
+    }
+
+    private void sendLoopPayload(SteamLoopVisualSyncPayload payload, SteamLoopRuntime.ActiveLoop loop) {
+        Set<Long> chunks = chunksOfVoxels(loop.portCells(), null);
+        if (chunks.isEmpty()) {
+            chunks = chunksOfVoxels(loop.chamberCells(), null);
+        }
+        for (long key : chunks) {
+            sendTrackingChunkPayload(key, payload);
+        }
+    }
+
+    private void sendTrackingChunkPayload(long chunkKey, net.minecraft.network.protocol.common.custom.CustomPacketPayload payload) {
+        int cx = SteamLoopRuntime.chunkX(chunkKey);
+        int cz = SteamLoopRuntime.chunkZ(chunkKey);
+        if (!level.getChunkSource().hasChunk(cx, cz)) {
+            return;
+        }
+        PacketDistributor.sendToPlayersTrackingChunk(level, new ChunkPos(cx, cz), payload);
+    }
+
+    /**
+     * Distinct chunk keys covering {@code voxels} plus border-adjacent chunks
+     * when a voxel sits on a chunk edge (a neighbouring wall/component can live
+     * in the adjacent chunk). Falls back to {@code fallback} when empty.
+     */
+    private static Set<Long> chunksOfVoxels(Set<VoxelPos> voxels, VoxelPos fallback) {
+        Set<Long> chunks = new LinkedHashSet<>();
+        if (voxels != null) {
+            for (VoxelPos cell : voxels) {
+                if (cell == null) {
+                    continue;
+                }
+                int cx = cell.chunkX();
+                int cz = cell.chunkZ();
+                chunks.add(SteamLoopRuntime.chunkKey(cx, cz));
+                int lx = Math.floorMod(cell.x(), 16);
+                int lz = Math.floorMod(cell.z(), 16);
+                if (lx == 0) {
+                    chunks.add(SteamLoopRuntime.chunkKey(cx - 1, cz));
+                }
+                if (lx == 15) {
+                    chunks.add(SteamLoopRuntime.chunkKey(cx + 1, cz));
+                }
+                if (lz == 0) {
+                    chunks.add(SteamLoopRuntime.chunkKey(cx, cz - 1));
+                }
+                if (lz == 15) {
+                    chunks.add(SteamLoopRuntime.chunkKey(cx, cz + 1));
+                }
+            }
+        }
+        if (chunks.isEmpty() && fallback != null) {
+            chunks.add(SteamLoopRuntime.chunkKey(fallback.chunkX(), fallback.chunkZ()));
+        }
+        return chunks;
     }
 
     private boolean touchesRoomShell(RuntimeRoom rr, VoxelPos pos) {

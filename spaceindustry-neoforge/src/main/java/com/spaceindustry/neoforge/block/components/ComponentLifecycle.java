@@ -2,6 +2,7 @@ package com.spaceindustry.neoforge.block.components;
 
 import com.spaceindustry.core.config.SimParams;
 import com.spaceindustry.core.spatial.RoomStatus;
+import com.spaceindustry.neoforge.network.ClientVisualSyncHandler;
 import com.spaceindustry.neoforge.state.RoomWorldManager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -76,6 +77,10 @@ public final class ComponentLifecycle {
     }
 
     public static double roomTempC(Level level, BlockPos pos) {
+        if (level != null && level.isClientSide) {
+            return ClientVisualSyncHandler.roomTempC(
+                    level.dimension(), pos, SimParams.defaults().ambientTempC());
+        }
         RoomWorldManager.RuntimeRoom room = findRoom(level, pos);
         if (room != null) {
             return room.lastTempC;

@@ -79,6 +79,14 @@ public class ThermalLouverBlockEntity extends KineticBlockEntity
 
     @Override
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
+        return addSyncedGoggleTooltip(tooltip, isPlayerSneaking);
+    }
+
+    /**
+     * Louver state is already client-local (synced blockstate OPENING + Create
+     * shaft speed), so the synced goggle helper shares the exact same path.
+     */
+    public boolean addSyncedGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
         BlockState state = getBlockState();
         int opening = state.hasProperty(ThermalLouverBlock.OPENING)
                 ? state.getValue(ThermalLouverBlock.OPENING) : 0;

@@ -1,6 +1,7 @@
 package com.spaceindustry.neoforge.block.components;
 
 import com.spaceindustry.core.config.SimParams;
+import com.spaceindustry.neoforge.network.ClientVisualSyncHandler;
 import com.spaceindustry.neoforge.registry.ModBlockEntities;
 import com.spaceindustry.neoforge.state.RoomWorldManager;
 import com.spaceindustry.neoforge.state.SteamLoopRuntime;
@@ -10,6 +11,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -37,7 +41,15 @@ public class PressureReliefValveBlockEntity extends BlockEntity
         setpointKpa = Math.max(0.0, Math.min(max, next));
         syncSetpoint();
         setChanged();
+        syncToClients();
         return setpointKpa;
+    }
+
+    private void syncToClients() {
+        if (level instanceof ServerLevel server) {
+            server.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(),
+                    net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
+        }
     }
 
     /** Pushes the local setpoint into the owning steam loop when present. */
@@ -69,13 +81,45 @@ public class PressureReliefValveBlockEntity extends BlockEntity
 
     @Override
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
+        if (level != null && level.isClientSide) {
+            return addSyncedGoggleTooltip(tooltip, isPlayerSneaking);
+        }
         SteamLoopRuntime.ActiveLoop loop = activeLoop();
         String pressure = loop == null ? "n/a"
                 : String.format("%.2f kPa", loop.state().gaugePressureHighKpa(
                         RoomWorldManager.get((ServerLevel) level).params().steamParams()));
-        tooltip.add(Component.literal(String.format("泄压哨阀 · 设定 %.0f kPa · P_high %s",
-                setpointKpa, pressure)));
+        boolean relieving = false;
+        if (loop != null) {
+            var sample = RoomWorldManager.get((ServerLevel) level).visualLoopSample(loop.loopId());
+            relieving = sample != null && sample.reliefActive();
+        }
+        tooltip.add(Component.literal(String.format("泄压哨阀 · 设定 %.0f kPa · P_high %s%s",
+                setpointKpa, pressure, relieving ? " · 泄压中!" : "")));
         return true;
+    }
+
+    /**
+     * Client-side (or GameTest-invoked) goggle rendering: setpoint from the
+     * synced BE NBT, P_high and relief flag from the synced loop snapshot.
+     */
+    public boolean addSyncedGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
+        ClientVisualSyncHandler.LoopSnapshot snapshot = level == null ? null
+                : ClientVisualSyncHandler.loopAtPort(level.dimension(), worldPosition);
+        String pressure = snapshot == null ? "n/a" : String.format("%.2f kPa", snapshot.pHighKpa());
+        boolean relieving = snapshot != null && snapshot.reliefActive();
+        tooltip.add(Component.literal(String.format("泄压哨阀 · 设定 %.0f kPa · P_high %s%s",
+                setpointKpa, pressure, relieving ? " · 泄压中!" : "")));
+        return true;
+    }
+
+    @Override
+    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+        return saveWithoutMetadata(registries);
+    }
+
+    @Override
+    public Packet<ClientGamePacketListener> getUpdatePacket() {
+        return ClientboundBlockEntityDataPacket.create(this);
     }
 
     @Override
