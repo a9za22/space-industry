@@ -1,4 +1,4 @@
-package com.spaceindustry.neoforge.demo;
+package com.spaceindustry.neoforge.gametest.demo;
 
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.spaceindustry.neoforge.SpaceIndustryMod;

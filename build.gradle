@@ -13,6 +13,8 @@ subprojects {
     repositories {
         mavenCentral()
         maven { url = 'https://maven.neoforged.net/releases' }
+        maven { url = 'https://maven.createmod.net' }
+        maven { url = 'https://maven.ithundxr.dev/snapshots' }
     }
 
     tasks.withType(JavaCompile).configureEach {

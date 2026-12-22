@@ -1,0 +1,38 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="spaceindustry_gametest"
+version="0.5.0-alpha.1"
+displayName="Space Industry: First Fire GameTests"
+authors="a9za22"
+description='''GameTest-only companion mod for Space Industry. Never bundled in the release JAR.'''
+
+[[dependencies.spaceindustry_gametest]]
+    modId="neoforge"
+    type="required"
+    versionRange="[21.1.268,)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.spaceindustry_gametest]]
+    modId="minecraft"
+    type="required"
+    versionRange="[1.21.1]"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.spaceindustry_gametest]]
+    modId="spaceindustry"
+    type="required"
+    versionRange="[0.5.0-alpha.1,)"
+    ordering="AFTER"
+    side="BOTH"
+
+[[dependencies.spaceindustry_gametest]]
+    modId="create"
+    type="required"
+    versionRange="[6.0,)"
+    ordering="AFTER"
+    side="BOTH"

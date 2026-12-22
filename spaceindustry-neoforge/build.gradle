@@ -6,11 +6,33 @@ base {
     archivesName = project.property('mod_id')
 }
 
+def mainSourceSet = sourceSets.main
+
+sourceSets {
+    gametest {
+        compileClasspath += mainSourceSet.output + mainSourceSet.compileClasspath
+        runtimeClasspath += mainSourceSet.output + mainSourceSet.runtimeClasspath
+    }
+}
+
+configurations {
+    gametestCompileOnly.extendsFrom compileOnly
+    gametestImplementation.extendsFrom implementation
+    gametestRuntimeOnly.extendsFrom runtimeOnly
+}
+
 dependencies {
     implementation project(':spaceindustry-core')
+
+    implementation("com.simibubi.create:create-${minecraft_version}:${create_version}:slim") { transitive = false }
+    implementation("net.createmod.ponder:ponder-neoforge:${ponder_version}+mc${minecraft_version}")
+    compileOnly("dev.engine-room.flywheel:flywheel-neoforge-api-${minecraft_version}:${flywheel_version}")
+    runtimeOnly("dev.engine-room.flywheel:flywheel-neoforge-${minecraft_version}:${flywheel_version}")
+    implementation("com.tterrag.registrate:Registrate:${registrate_version}")
 }
 
 def disableRecomp = project.findProperty('moddev_disable_recompilation')?.toString()?.toBoolean() ?: false
+def mainModId = project.property('mod_id').toString()
 
 neoForge {
     enable {
@@ -25,33 +47,40 @@ neoForge {
         }
     }
 
+    mods {
+        "${mainModId}" {
+            sourceSet(sourceSets.main)
+            sourceSet(project(':spaceindustry-core').sourceSets.main)
+        }
+        spaceindustry_gametest {
+            sourceSet(sourceSets.gametest)
+        }
+    }
+
     runs {
         client {
             client()
-            systemProperty 'neoforge.enabledGameTestNamespaces', project.property('mod_id')
+            loadedMods.set([neoForge.mods.getByName(mainModId)])
         }
 
         server {
             server()
             programArgument '--nogui'
-            systemProperty 'neoforge.enabledGameTestNamespaces', project.property('mod_id')
+            loadedMods.set([neoForge.mods.getByName(mainModId)])
         }
 
         gameTestServer {
             type = 'gameTestServer'
-            systemProperty 'neoforge.enabledGameTestNamespaces', project.property('mod_id')
+            loadedMods.set([
+                    neoForge.mods.getByName(mainModId),
+                    neoForge.mods.getByName('spaceindustry_gametest')
+            ])
+            systemProperty 'neoforge.enabledGameTestNamespaces', mainModId
         }
 
         configureEach {
             systemProperty 'forge.logging.markers', 'REGISTRIES'
             logLevel = org.slf4j.event.Level.INFO
-        }
-    }
-
-    mods {
-        "${project.property('mod_id')}" {
-            sourceSet(sourceSets.main)
-            sourceSet(project(':spaceindustry-core').sourceSets.main)
         }
     }
 }
