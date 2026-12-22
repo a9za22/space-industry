@@ -35,6 +35,8 @@ public final class SpaceIndustryMod {
         NeoForge.EVENT_BUS.addListener(RoomEventHandlers::onChunkLoad);
         NeoForge.EVENT_BUS.addListener(RoomEventHandlers::onChunkUnload);
         NeoForge.EVENT_BUS.addListener(RoomEventHandlers::onChunkWatchSent);
+        NeoForge.EVENT_BUS.addListener(RoomEventHandlers::onLevelUnload);
+        NeoForge.EVENT_BUS.addListener(RoomEventHandlers::onServerStopping);
     }
 
     private static void registerCapabilities(RegisterCapabilitiesEvent event) {
@@ -44,6 +46,8 @@ public final class SpaceIndustryMod {
                 ModBlockEntities.CONDENSER_BANK.get(), (be, side) -> be.getFluidHandler(side));
         event.registerBlockEntity(Capabilities.ItemHandler.BLOCK,
                 ModBlockEntities.FIREBOX_GRATE.get(), (be, side) -> be.getItemHandler(side));
+        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK,
+                ModBlockEntities.THERMAL_HEARTH_BED.get(), (be, side) -> be.getItemHandler(side));
     }
 
     private static void registerPayloads(RegisterPayloadHandlersEvent event) {

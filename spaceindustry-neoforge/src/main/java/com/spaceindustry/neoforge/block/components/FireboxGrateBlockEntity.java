@@ -44,6 +44,7 @@ public class FireboxGrateBlockEntity extends BlockEntity
     private double simTime;
     private boolean tornDown;
     private FireboxGrateState.RemovedFuel pendingDrops;
+    private boolean coalSlotCharcoal;
     private final IItemHandler itemHandler = new InvWrapper(this);
     private int clientSyncCooldown;
     private int lastSyncedDiscreteSignature = Integer.MIN_VALUE;
@@ -72,6 +73,9 @@ public class FireboxGrateBlockEntity extends BlockEntity
         double dt = 0.05;
         BurnerState.BurnStep step = fireboxState.tick(dt, roomTempC, breached, frozen, simTime);
         simTime += dt;
+        if (fireboxState.coalSlotCount() <= 0) {
+            coalSlotCharcoal = false;
+        }
         if (step.heatEmitted() > 0.0 && room != null && room.status == RoomStatus.CLOSED && !frozen
                 && level instanceof net.minecraft.server.level.ServerLevel server) {
             RoomWorldManager.get(server).injectFuelHeat(worldPosition, step.heatEmitted());
@@ -88,6 +92,7 @@ public class FireboxGrateBlockEntity extends BlockEntity
         int briquette = fireboxState.briquetteSlotCount();
         int discreteSignature = (((fireboxState.activeFuel().ordinal() * 31)
                 + coal) * 31 + briquette) * 2 + (fireboxState.isSmothered() ? 1 : 0);
+        discreteSignature = discreteSignature * 2 + (coalSlotCharcoal ? 1 : 0);
         int remainingSeconds = (int) Math.ceil(Math.max(0.0, fireboxState.remainingFuelSeconds()));
         int fullSignature = discreteSignature * 31 + remainingSeconds;
         boolean discreteChanged = discreteSignature != lastSyncedDiscreteSignature;
@@ -122,7 +127,7 @@ public class FireboxGrateBlockEntity extends BlockEntity
         pendingDrops = null;
         List<ItemStack> drops = new ArrayList<>(2);
         if (removed.coal() > 0) {
-            drops.add(new ItemStack(Items.COAL, removed.coal()));
+            drops.add(new ItemStack(coalSlotCharcoal ? Items.CHARCOAL : Items.COAL, removed.coal()));
         }
         if (removed.briquette() > 0) {
             drops.add(new ItemStack(ModItems.BIOMASS_BRIQUETTE.get(), removed.briquette()));
@@ -186,7 +191,10 @@ public class FireboxGrateBlockEntity extends BlockEntity
     public ItemStack getItem(int slot) {
         if (slot == SLOT_COAL) {
             int count = fireboxState.coalSlotCount();
-            return count > 0 ? new ItemStack(Items.COAL, count) : ItemStack.EMPTY;
+            if (count <= 0) {
+                return ItemStack.EMPTY;
+            }
+            return new ItemStack(coalSlotCharcoal ? Items.CHARCOAL : Items.COAL, count);
         }
         if (slot == SLOT_BRIQUETTE) {
             int count = fireboxState.briquetteSlotCount();
@@ -207,6 +215,9 @@ public class FireboxGrateBlockEntity extends BlockEntity
                 : fireboxState.extractBriquette(take);
         if (extracted <= 0) {
             return ItemStack.EMPTY;
+        }
+        if (slot == SLOT_COAL && fireboxState.coalSlotCount() <= 0) {
+            coalSlotCharcoal = false;
         }
         ItemStack result = present.copy();
         result.setCount(extracted);
@@ -234,6 +245,9 @@ public class FireboxGrateBlockEntity extends BlockEntity
         int desired = (stack == null || stack.isEmpty() || !canPlaceItem(slot, stack))
                 ? 0
                 : Math.min(stack.getCount(), getMaxStackSize());
+        if (slot == SLOT_COAL && desired > 0) {
+            coalSlotCharcoal = stack.is(Items.CHARCOAL);
+        }
         int delta = desired - current;
         if (delta > 0) {
             if (slot == SLOT_COAL) {
@@ -247,6 +261,9 @@ public class FireboxGrateBlockEntity extends BlockEntity
             } else if (slot == SLOT_BRIQUETTE) {
                 fireboxState.extractBriquette(-delta);
             }
+        }
+        if (slot == SLOT_COAL && fireboxState.coalSlotCount() <= 0) {
+            coalSlotCharcoal = false;
         }
         setChanged();
     }
@@ -269,6 +286,7 @@ public class FireboxGrateBlockEntity extends BlockEntity
     public void clearContent() {
         fireboxState.extractCoal(fireboxState.coalSlotCount());
         fireboxState.extractBriquette(fireboxState.briquetteSlotCount());
+        coalSlotCharcoal = false;
     }
 
     @Override
@@ -290,6 +308,7 @@ public class FireboxGrateBlockEntity extends BlockEntity
         tag.putDouble("Flameout", snap.flameoutSeconds());
         tag.putDouble("SmotherSeconds", snap.smotherSeconds());
         tag.putDouble("FirstBriquette", snap.firstBriquetteBurnTime());
+        tag.putBoolean("CoalCharcoal", coalSlotCharcoal);
     }
 
     @Override
@@ -309,6 +328,10 @@ public class FireboxGrateBlockEntity extends BlockEntity
                         tag.getDouble("SmotherSeconds"),
                         tag.contains("FirstBriquette") ? tag.getDouble("FirstBriquette") : Double.NaN)));
         fireboxState = loaded;
+        coalSlotCharcoal = tag.getBoolean("CoalCharcoal");
+        if (fireboxState.coalSlotCount() <= 0) {
+            coalSlotCharcoal = false;
+        }
     }
 
     private static String safeFuel(String raw) {

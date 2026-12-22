@@ -7,6 +7,7 @@ import com.spaceindustry.neoforge.block.components.EvaporatorCasingBlockEntity;
 import com.spaceindustry.neoforge.block.components.FireboxGrateBlockEntity;
 import com.spaceindustry.neoforge.block.components.PressureReliefValveBlockEntity;
 import com.spaceindustry.neoforge.block.components.SteamPistonBlockEntity;
+import com.spaceindustry.neoforge.block.components.ThermalHearthBedBlockEntity;
 import com.spaceindustry.neoforge.block.components.ThermalLouverBlockEntity;
 import com.spaceindustry.neoforge.block.components.WallThermometerBlockEntity;
 import net.minecraft.core.registries.Registries;
@@ -49,6 +50,10 @@ public final class ModBlockEntities {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<WallThermometerBlockEntity>> WALL_THERMOMETER =
             BLOCK_ENTITIES.register("wall_thermometer", () -> BlockEntityType.Builder.of(
                     WallThermometerBlockEntity::new, ModBlocks.WALL_THERMOMETER.get()).build(null));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ThermalHearthBedBlockEntity>> THERMAL_HEARTH_BED =
+            BLOCK_ENTITIES.register("thermal_hearth_bed", () -> BlockEntityType.Builder.of(
+                    ThermalHearthBedBlockEntity::new, ModBlocks.THERMAL_HEARTH_BED.get()).build(null));
 
     private ModBlockEntities() {
     }

@@ -8,6 +8,7 @@ import com.spaceindustry.neoforge.block.components.EvaporatorCasingBlock;
 import com.spaceindustry.neoforge.block.components.FireboxGrateBlock;
 import com.spaceindustry.neoforge.block.components.PressureReliefValveBlock;
 import com.spaceindustry.neoforge.block.components.SteamPistonBlock;
+import com.spaceindustry.neoforge.block.components.ThermalHearthBedBlock;
 import com.spaceindustry.neoforge.block.components.ThermalLouverBlock;
 import com.spaceindustry.neoforge.block.components.WallThermometerBlock;
 import net.minecraft.world.level.block.SoundType;
@@ -61,6 +62,12 @@ public final class ModBlocks {
     public static final DeferredBlock<ThermalDuctBlock> THERMAL_DUCT = BLOCKS.register(
             "thermal_duct",
             () -> new ThermalDuctBlock(BlockBehaviour.Properties.of().strength(2.0f).sound(SoundType.METAL))
+    );
+
+    public static final DeferredBlock<ThermalHearthBedBlock> THERMAL_HEARTH_BED = BLOCKS.register(
+            "thermal_hearth_bed",
+            () -> new ThermalHearthBedBlock(BlockBehaviour.Properties.of()
+                    .strength(1.5f).sound(SoundType.METAL).noOcclusion())
     );
 
     private ModBlocks() {

@@ -20,6 +20,7 @@ public final class ModCreativeTabs {
                         output.accept(ModItems.BIOMASS_BRIQUETTE.get());
                         output.accept(ModItems.FIREBOX_GRATE.get());
                         output.accept(ModItems.CONDUCTIVE_PLATE.get());
+                        output.accept(ModItems.THERMAL_HEARTH_BED.get());
                         output.accept(ModItems.THERMAL_LOUVER.get());
                         output.accept(ModItems.EVAPORATOR_CASING.get());
                         output.accept(ModItems.STEAM_PISTON.get());

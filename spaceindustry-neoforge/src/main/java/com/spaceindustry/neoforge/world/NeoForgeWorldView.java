@@ -12,6 +12,7 @@ import com.spaceindustry.neoforge.block.components.EvaporatorCasingBlock;
 import com.spaceindustry.neoforge.block.components.FireboxGrateBlock;
 import com.spaceindustry.neoforge.block.components.PressureReliefValveBlock;
 import com.spaceindustry.neoforge.block.components.SteamPistonBlock;
+import com.spaceindustry.neoforge.block.components.ThermalHearthBedBlock;
 import com.spaceindustry.neoforge.block.components.ThermalLouverBlock;
 import com.spaceindustry.neoforge.block.components.WallThermometerBlock;
 import com.spaceindustry.neoforge.registry.ModBlocks;
@@ -89,6 +90,10 @@ public final class NeoForgeWorldView implements WorldView {
         }
         Block block = state.getBlock();
         if (block instanceof FarmBlock) {
+            return CellKind.INTERIOR_DEVICE_OR_STORAGE;
+        }
+        if (block instanceof ThermalHearthBedBlock) {
+            // Floor/interior processing surface: never a wall-sealing SOLID_WALL.
             return CellKind.INTERIOR_DEVICE_OR_STORAGE;
         }
         if (block instanceof ThermalLouverBlock) {
@@ -324,6 +329,9 @@ public final class NeoForgeWorldView implements WorldView {
         }
         if (block instanceof WallThermometerBlock) {
             return DeviceRole.WALL_THERMOMETER;
+        }
+        if (block instanceof ThermalHearthBedBlock) {
+            return DeviceRole.THERMAL_HEARTH_BED;
         }
         if (isThermalMassBrick(state)) {
             return DeviceRole.THERMAL_MASS_BRICK;

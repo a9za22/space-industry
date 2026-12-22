@@ -8,6 +8,8 @@ import net.minecraft.world.level.block.Block;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.level.ChunkWatchEvent;
+import net.neoforged.neoforge.event.level.LevelEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 
 public final class RoomEventHandlers {
@@ -63,5 +65,15 @@ public final class RoomEventHandlers {
 
     public static void onChunkWatchSent(ChunkWatchEvent.Sent event) {
         RoomWorldManager.get(event.getLevel()).sendVisualSnapshotsForChunk(event.getPlayer(), event.getPos());
+    }
+
+    public static void onLevelUnload(LevelEvent.Unload event) {
+        if (event.getLevel() instanceof ServerLevel serverLevel) {
+            RoomWorldManager.evictLevel(serverLevel);
+        }
+    }
+
+    public static void onServerStopping(ServerStoppingEvent event) {
+        RoomWorldManager.clearCache();
     }
 }

@@ -8,6 +8,7 @@ import com.spaceindustry.neoforge.block.components.EvaporatorCasingBlock;
 import com.spaceindustry.neoforge.block.components.FireboxGrateBlockEntity;
 import com.spaceindustry.neoforge.block.components.PressureReliefValveBlock;
 import com.spaceindustry.neoforge.block.components.SteamPistonBlock;
+import com.spaceindustry.neoforge.block.components.ThermalHearthBedBlockEntity;
 import com.spaceindustry.neoforge.block.components.ThermalLouverBlock;
 import com.spaceindustry.neoforge.block.components.ThermalLouverBlockEntity;
 import com.spaceindustry.neoforge.network.ClientVisualSyncHandler;
@@ -185,6 +186,8 @@ public final class ThermalParticleEmitter {
                         }
                     } else if (be instanceof ThermalLouverBlockEntity) {
                         emitLouverDraft(level, random, pos);
+                    } else if (be instanceof ThermalHearthBedBlockEntity hearth) {
+                        emitHearthBedParticles(level, random, pos, hearth);
                     }
                 }
             }
@@ -233,5 +236,26 @@ public final class ThermalParticleEmitter {
         level.addParticle(ParticleTypes.CLOUD,
                 pos.getX() + 0.5 + dx, pos.getY() + 0.5, pos.getZ() + 0.5 + dz,
                 dx * 0.04, 0.02, dz * 0.04);
+    }
+
+    private static void emitHearthBedParticles(ClientLevel level, RandomSource random, BlockPos pos,
+                                               ThermalHearthBedBlockEntity bed) {
+        double x = pos.getX() + 0.5 + (random.nextDouble() - 0.5) * 0.55;
+        double y = pos.getY() + 0.38;
+        double z = pos.getZ() + 0.5 + (random.nextDouble() - 0.5) * 0.55;
+        if (bed.isScorched()) {
+            if (random.nextFloat() < 0.35f) {
+                level.addParticle(ParticleTypes.LARGE_SMOKE, x, y + 0.08, z, 0.0, 0.06, 0.0);
+            }
+            if (random.nextFloat() < 0.25f) {
+                level.addParticle(ParticleTypes.SMOKE, x, y, z, 0.0, 0.04, 0.0);
+            }
+            return;
+        }
+        if (!bed.isActivelyProcessing() || random.nextFloat() >= 0.22f) {
+            return;
+        }
+        level.addParticle(ParticleTypes.WHITE_SMOKE, x, y, z,
+                (random.nextDouble() - 0.5) * 0.02, 0.035, (random.nextDouble() - 0.5) * 0.02);
     }
 }

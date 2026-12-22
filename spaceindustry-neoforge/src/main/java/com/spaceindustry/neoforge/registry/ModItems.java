@@ -20,6 +20,7 @@ public final class ModItems {
     public static final DeferredItem<BlockItem> CONDENSER_BANK = ITEMS.registerSimpleBlockItem(ModBlocks.CONDENSER_BANK);
     public static final DeferredItem<BlockItem> WALL_THERMOMETER = ITEMS.registerSimpleBlockItem(ModBlocks.WALL_THERMOMETER);
     public static final DeferredItem<BlockItem> THERMAL_DUCT = ITEMS.registerSimpleBlockItem(ModBlocks.THERMAL_DUCT);
+    public static final DeferredItem<BlockItem> THERMAL_HEARTH_BED = ITEMS.registerSimpleBlockItem(ModBlocks.THERMAL_HEARTH_BED);
 
     public static final DeferredItem<EngineeringAnalyzerItem> ENGINEERING_ANALYZER = ITEMS.register(
             "engineering_analyzer",

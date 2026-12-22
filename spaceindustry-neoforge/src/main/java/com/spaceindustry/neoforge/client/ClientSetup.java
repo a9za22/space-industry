@@ -4,6 +4,7 @@ import com.spaceindustry.neoforge.SpaceIndustryMod;
 import com.spaceindustry.neoforge.network.ClientVisualSyncHandler;
 import com.spaceindustry.neoforge.registry.ModBlockEntities;
 import com.spaceindustry.neoforge.registry.ModBlocks;
+import com.spaceindustry.neoforge.registry.ModItems;
 import dev.engine_room.flywheel.lib.visualization.SimpleBlockEntityVisualizer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -15,6 +16,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
@@ -61,6 +63,20 @@ public final class ClientSetup {
                 ModBlocks.FIREBOX_GRATE.get(),
                 ModBlocks.CONDUCTIVE_PLATE.get(),
                 ModBlocks.EVAPORATOR_CASING.get());
+    }
+
+    @SubscribeEvent
+    public static void onRegisterItemColors(RegisterColorHandlersEvent.Item event) {
+        event.register(BlackbodyTintProvider.INSTANCE,
+                ModItems.FIREBOX_GRATE.get(),
+                ModItems.CONDUCTIVE_PLATE.get(),
+                ModItems.EVAPORATOR_CASING.get());
+    }
+
+    @SubscribeEvent
+    public static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
+        event.registerBlockEntityRenderer(ModBlockEntities.THERMAL_HEARTH_BED.get(),
+                ThermalHearthBedRenderer::new);
     }
 
     private static void onClientTick(ClientTickEvent.Post event) {

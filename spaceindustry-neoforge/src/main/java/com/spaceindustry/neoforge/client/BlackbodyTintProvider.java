@@ -2,7 +2,9 @@ package com.spaceindustry.neoforge.client;
 
 import com.spaceindustry.neoforge.block.components.BlackbodyGlow;
 import net.minecraft.client.color.block.BlockColor;
+import net.minecraft.client.color.item.ItemColor;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -16,7 +18,7 @@ import net.minecraft.world.level.block.state.BlockState;
  * only vertex color tinting — no post-processing shaders (Iris/SolisShader
  * safe).</p>
  */
-public final class BlackbodyTintProvider implements BlockColor {
+public final class BlackbodyTintProvider implements BlockColor, ItemColor {
     public static final BlackbodyTintProvider INSTANCE = new BlackbodyTintProvider();
     private static final long PULSE_PERIOD_MS = 500L; // 2 Hz
 
@@ -28,6 +30,16 @@ public final class BlackbodyTintProvider implements BlockColor {
         int glowLevel = state != null && state.hasProperty(BlackbodyGlow.BLACKBODY_LEVEL)
                 ? state.getValue(BlackbodyGlow.BLACKBODY_LEVEL) : 0;
         return tintForLevel(glowLevel, System.currentTimeMillis());
+    }
+
+    /**
+     * Block items carry no placed blackbody level; match the default cold
+     * blockstate (level 0) so inventory/hand models use the same tint ladder
+     * as an unheated placed block instead of rendering untinted white.
+     */
+    @Override
+    public int getColor(ItemStack stack, int tintIndex) {
+        return tintForLevel(0, 0L);
     }
 
     /**

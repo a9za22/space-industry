@@ -23,6 +23,7 @@ import java.util.List;
 public class PressureReliefValveBlockEntity extends BlockEntity
         implements IHaveGoggleInformation, ComponentLifecycle.Teardownable {
     public static final double SETPOINT_STEP_KPA = 50.0;
+    public static final double MIN_SETPOINT_KPA = 10.0;
 
     private double setpointKpa = SimParams.defaults().steamParams().pReliefDefaultKpa();
     private boolean tornDown;
@@ -33,6 +34,19 @@ public class PressureReliefValveBlockEntity extends BlockEntity
 
     public double setpointKpa() {
         return setpointKpa;
+    }
+
+    /**
+     * Sanitizes persisted NBT setpoints to a finite value inside
+     * {@code [MIN_SETPOINT_KPA, pMaxKpa]}; non-finite garbage falls back to the
+     * default relief setpoint so a corrupted save cannot tick-throw.
+     */
+    public static double sanitizeSetpointKpa(double raw) {
+        var steamParams = SimParams.defaults().steamParams();
+        if (!Double.isFinite(raw)) {
+            return steamParams.pReliefDefaultKpa();
+        }
+        return Math.max(MIN_SETPOINT_KPA, Math.min(steamParams.pMaxKpa(), raw));
     }
 
     public double adjustSetpoint(boolean decrease) {
@@ -132,7 +146,7 @@ public class PressureReliefValveBlockEntity extends BlockEntity
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
         if (tag.contains("SetpointKpa")) {
-            setpointKpa = tag.getDouble("SetpointKpa");
+            setpointKpa = sanitizeSetpointKpa(tag.getDouble("SetpointKpa"));
         }
     }
 }

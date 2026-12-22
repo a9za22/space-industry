@@ -2,6 +2,7 @@
   "itemGroup.spaceindustry": "空间工业：初燃",
   "block.spaceindustry.firebox_grate": "砌筑火膛栅",
   "block.spaceindustry.conductive_plate": "定向导热板",
+  "block.spaceindustry.thermal_hearth_bed": "开放式热工床",
   "block.spaceindustry.thermal_louver": "机械风门",
   "block.spaceindustry.evaporator_casing": "蒸发壁",
   "block.spaceindustry.steam_piston": "往复热压活塞",

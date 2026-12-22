@@ -2,6 +2,7 @@
   "itemGroup.spaceindustry": "Space Industry: First Fire",
   "block.spaceindustry.firebox_grate": "Firebox Grate",
   "block.spaceindustry.conductive_plate": "Conductive Plate",
+  "block.spaceindustry.thermal_hearth_bed": "Thermal Hearth Bed",
   "block.spaceindustry.thermal_louver": "Thermal Louver",
   "block.spaceindustry.evaporator_casing": "Evaporator Casing",
   "block.spaceindustry.steam_piston": "Steam Piston",

@@ -283,6 +283,11 @@ public final class SteamLoopRuntime {
         return Collections.unmodifiableSet(unloadedChunks);
     }
 
+    /** Clears stale unloaded-chunk markers (used on authoritative saved-data reload). */
+    public void clearUnloadedChunks() {
+        unloadedChunks.clear();
+    }
+
     // ------------------------------------------------------------------
     // Persistence conversion
     // ------------------------------------------------------------------
@@ -336,41 +341,6 @@ public final class SteamLoopRuntime {
         loops.put(loop.loopId, loop);
         rebuildIndices();
         return loop;
-    }
-
-    /**
-     * Applies a persisted snapshot only if its identity fingerprint
-     * {@code (generation, lastCommitNonce)} differs from the live loop. Duplicate
-     * replays of the same snapshot are no-ops (no double settlement).
-     *
-     * @return true when the live runtime changed
-     */
-    public boolean applyPersistedSnapshotIfNewer(SpaceIndustrySavedData.PersistedSteamLoop snapshot) {
-        Objects.requireNonNull(snapshot, "snapshot");
-        ActiveLoop existing = loops.get(snapshot.loopId());
-        if (existing != null
-                && existing.state.generation() == snapshot.generation()
-                && existing.state.lastCommitNonce() == snapshot.lastCommitNonce()) {
-            return false;
-        }
-        SteamLoopState restored = stateFromPersisted(snapshot);
-        if (existing != null) {
-            existing.state.restoreFrom(restored);
-            existing.portCells = copyVoxels(snapshot.portCells());
-            existing.chamberCells = copyVoxels(snapshot.chamberCells());
-            existing.requiredChunks = copyChunks(snapshot.requiredChunks());
-            existing.frozen = true;
-            existing.needsReloadVerification = true;
-        } else {
-            ActiveLoop loop = new ActiveLoop(
-                    snapshot.loopId(), restored, snapshot.portCells(), snapshot.chamberCells(),
-                    snapshot.requiredChunks());
-            loop.frozen = true;
-            loop.needsReloadVerification = true;
-            loops.put(loop.loopId, loop);
-        }
-        rebuildIndices();
-        return true;
     }
 
     public List<SpaceIndustrySavedData.PersistedSteamLoop> toPersistedLoops() {
@@ -1094,6 +1064,9 @@ public final class SteamLoopRuntime {
                 loop.lastBaseCapacity = m.baseCapacity();
                 loop.lastDmRelief = m.dmRelief();
             } else {
+                loop.lastSuOutput = 0.0;
+                loop.lastRpmTarget = 0.0;
+                loop.lastBaseCapacity = 0.0;
                 loop.lastDmRelief = 0.0;
             }
         }

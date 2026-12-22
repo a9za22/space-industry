@@ -3,7 +3,6 @@ package com.spaceindustry.neoforge.state;
 import com.mojang.logging.LogUtils;
 import com.spaceindustry.core.config.SimParams;
 import com.spaceindustry.core.sim.DebouncedAlert;
-import com.spaceindustry.core.spatial.ClearanceResult;
 import com.spaceindustry.core.spatial.DuctScanResult;
 import com.spaceindustry.core.spatial.DuctScanner;
 import com.spaceindustry.core.spatial.RoomReconciler;
@@ -24,6 +23,8 @@ import com.spaceindustry.core.world.CellKind;
 import com.spaceindustry.core.world.Direction6;
 import com.spaceindustry.core.world.VoxelPos;
 import com.spaceindustry.neoforge.block.components.EvaporatorCasingBlock;
+import com.spaceindustry.neoforge.block.components.PressureReliefValveBlockEntity;
+import com.spaceindustry.neoforge.block.components.ThermalHearthBedBlockEntity;
 import com.spaceindustry.neoforge.block.components.ThermalLouverBlock;
 import com.spaceindustry.neoforge.network.RoomVisualSyncPayload;
 import com.spaceindustry.neoforge.network.SteamLoopVisualSyncPayload;
@@ -42,6 +43,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import org.slf4j.Logger;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
@@ -235,6 +237,14 @@ public final class RoomWorldManager {
         }
     }
 
+    private record HearthBedProposal(
+            ThermalHearthBedBlockEntity bed,
+            int roomIndex,
+            double proposedU,
+            double powerU
+    ) {
+    }
+
     private RoomWorldManager(ServerLevel level) {
         this.level = level;
         this.savedData = level.getDataStorage().computeIfAbsent(
@@ -257,6 +267,19 @@ public final class RoomWorldManager {
                 manager.clearVisualSyncState();
             }
             INSTANCES.clear();
+        }
+    }
+
+    /** Evicts one unloaded server level and clears its cached visual trackers. */
+    public static void evictLevel(ServerLevel level) {
+        if (level == null) {
+            return;
+        }
+        synchronized (INSTANCES) {
+            RoomWorldManager manager = INSTANCES.remove(level);
+            if (manager != null) {
+                manager.clearVisualSyncState();
+            }
         }
     }
 
@@ -334,8 +357,10 @@ public final class RoomWorldManager {
         dirtySeeds.clear();
         pendingRescanChunks.clear();
         rescanCooldownTicks = -1;
+        tickCounter = 0L;
         maxSubstepResidualPerSec = 0.0;
         maxMassResidualKg = 0.0;
+        steamLoops.clearUnloadedChunks();
         clearVisualSyncState();
 
         for (SpaceIndustrySavedData.PersistedRoom pr : data.rooms()) {
@@ -668,6 +693,7 @@ public final class RoomWorldManager {
             }
         }
         steamLoops.applyTopology(descriptors, suspendedRoomIds);
+        resyncReliefValveSetpoints();
 
         observedFlows.clear();
         persistToSavedData();
@@ -675,6 +701,35 @@ public final class RoomWorldManager {
         // are not advanced without a committed thermal step.
         updateVisualSync(List.of(), List.of(), 0.0);
         return network;
+    }
+
+    /**
+     * Re-syncs every loaded relief valve BE setpoint into its live loop right
+     * after a topology rescan. The topology scanner emits {@code 0.0} (default)
+     * for valve setpoints, so without this immediate push one solver step could
+     * use the 450 kPa default instead of the valve's configured setpoint.
+     */
+    private void resyncReliefValveSetpoints() {
+        Set<BlockPos> valvePositions = new LinkedHashSet<>();
+        for (RuntimeRoom rr : rooms.values()) {
+            if (rr.scan == null) {
+                continue;
+            }
+            for (VoxelPos cell : rr.scan.reliefValvePositions()) {
+                valvePositions.add(NeoForgeWorldView.toBlockPos(cell));
+            }
+        }
+        for (SteamLoopRuntime.ActiveLoop loop : steamLoops.loops()) {
+            for (VoxelPos cell : loop.portCells()) {
+                valvePositions.add(NeoForgeWorldView.toBlockPos(cell));
+            }
+        }
+        for (BlockPos pos : valvePositions) {
+            if (level.isLoaded(pos)
+                    && level.getBlockEntity(pos) instanceof PressureReliefValveBlockEntity valve) {
+                valve.syncSetpoint();
+            }
+        }
     }
 
     private void rebuildEdgeRecords(
@@ -919,6 +974,62 @@ public final class RoomWorldManager {
 
         List<SteamBranchSpec> branches = steamLoops.branchSpecs(activeLoopList, idToIndex);
         List<SteamLoopState> loopStates = steamLoops.statesOf(activeLoopList);
+
+        // Hearth beds propose process heat absorption before the coupled solver
+        // step. Accepted energy is proportional to each room's available heat
+        // above the bed's process floor and is passed as explicit energy over dt
+        // (ComponentThermalSteamSolver.explicitHeatU is an energy packet in U).
+        List<HearthBedProposal> hearthProposals = new ArrayList<>();
+        double[] roomProposedU = new double[n];
+        double[] roomProcessFloorC = new double[n];
+        Arrays.fill(roomProcessFloorC, Double.NaN);
+        for (int i = 0; i < n; i++) {
+            RuntimeRoom rr = active.get(i);
+            if (rr.scan == null || rr.scan.hearthBedPositions().isEmpty()) {
+                continue;
+            }
+            List<VoxelPos> bedCells = new ArrayList<>(rr.scan.hearthBedPositions());
+            bedCells.sort(VoxelPos::compareTo);
+            for (VoxelPos cell : bedCells) {
+                BlockPos bedPos = NeoForgeWorldView.toBlockPos(cell);
+                if (!level.isLoaded(bedPos)) {
+                    continue;
+                }
+                if (!(level.getBlockEntity(bedPos) instanceof ThermalHearthBedBlockEntity bed)) {
+                    continue;
+                }
+                if (bed.isTornDown()) {
+                    continue;
+                }
+                double proposed = bed.proposeHeatAbsorptionU(params, rr.lastTempC, dt);
+                double powerU = bed.activePowerU(params);
+                hearthProposals.add(new HearthBedProposal(bed, i, proposed, powerU));
+                if (proposed > 0.0) {
+                    double floor = bed.activeProcessFloorTempC(params);
+                    if (Double.isFinite(floor)) {
+                        roomProposedU[i] += proposed;
+                        if (Double.isNaN(roomProcessFloorC[i]) || floor > roomProcessFloorC[i]) {
+                            roomProcessFloorC[i] = floor;
+                        }
+                    }
+                }
+            }
+        }
+        double[] roomAcceptFactor = new double[n];
+        for (int i = 0; i < n; i++) {
+            if (!(roomProposedU[i] > 0.0)) {
+                continue;
+            }
+            double floor = Double.isNaN(roomProcessFloorC[i])
+                    ? params.ambientTempC() : roomProcessFloorC[i];
+            double availableU = Math.max(0.0, (active.get(i).lastTempC - floor) * caps[i]);
+            roomAcceptFactor[i] = Math.min(1.0, availableU / roomProposedU[i]);
+            if (!(roomAcceptFactor[i] > 0.0) || !Double.isFinite(roomAcceptFactor[i])) {
+                roomAcceptFactor[i] = 0.0;
+            }
+            explicitQ[i] -= roomProposedU[i] * roomAcceptFactor[i];
+        }
+
         SolverStepResult res = componentSolver.stepComponent(
                 dt,
                 new ComponentInput(params, caps, storedBefore, envG, explicitQ, activeEdges, branches, loopStates));
@@ -948,6 +1059,24 @@ public final class RoomWorldManager {
         savedData.addEnvLoss(sumEnv);
         savedData.addDuctLoss(sumDuct);
         steamLoops.afterCommittedStep(activeLoopList, res.loopMetrics());
+
+        double totalProcessHeatU = 0.0;
+        for (HearthBedProposal proposal : hearthProposals) {
+            double factor = roomAcceptFactor[proposal.roomIndex()];
+            double acceptedU = proposal.proposedU() * factor;
+            if (!(acceptedU > 0.0) || !Double.isFinite(acceptedU)) {
+                acceptedU = 0.0;
+            }
+            totalProcessHeatU += acceptedU;
+            double acceptedDt = proposal.powerU() > 0.0 ? acceptedU / proposal.powerU() : 0.0;
+            RuntimeRoom rr = active.get(proposal.roomIndex());
+            boolean roomHeatStress = rr.lastTempC >= ROOM_HEAT_STRESS_ON_C;
+            proposal.bed().commitProcessedStep(params, acceptedDt, rr.lastTempC, roomHeatStress);
+        }
+        if (totalProcessHeatU > 0.0) {
+            savedData.addProductionHeat(totalProcessHeatU);
+        }
+
         updateVisualSync(active, activeLoopList, dt);
 
         // Observed flows are transient: rebuilt after each committed step from
@@ -1015,7 +1144,9 @@ public final class RoomWorldManager {
                 continue;
             }
             VisualSyncFilter.RoomSample sample = latestRoomSamples.get(rr.roomId);
-            if (sample == null) {
+            if (sample == null || rr.frozen || rr.status != RoomStatus.CLOSED) {
+                // Frozen/inactive rooms must not emit a cached heatStress=true sample;
+                // computeRoomSample clears stale alerts for non-active rooms.
                 sample = computeRoomSample(rr, false, 0.0);
             }
             snapshots.add(buildRoomPayload(rr, sample));
@@ -1152,10 +1283,14 @@ public final class RoomWorldManager {
                         ROOM_HEAT_STRESS_ON_C, ROOM_HEAT_STRESS_OFF_C, true,
                         params.alertDebounceSeconds()));
         boolean heatStress;
-        if (updateAlert && dt > 0.0) {
-            heatStress = heatAlert.update(rr.lastTempC, dt);
+        if (rr.frozen || rr.status != RoomStatus.CLOSED || !(updateAlert && dt > 0.0)) {
+            // Inactive/frozen rooms must not hold a stale heat-stress alert forever.
+            if (heatAlert.isActive() || heatAlert.pendingSeconds() > 0.0) {
+                roomHeatAlerts.remove(rr.roomId);
+            }
+            heatStress = false;
         } else {
-            heatStress = heatAlert.isActive();
+            heatStress = heatAlert.update(rr.lastTempC, dt);
         }
         String status = rr.status == null ? "" : rr.status.name();
         return new VisualSyncFilter.RoomSample(rr.lastTempC, heatStress, rr.frozen, status);
@@ -1475,12 +1610,6 @@ public final class RoomWorldManager {
             lines.add(sky.seesSky()
                     ? "耕地/苗床 · 见天 (光照 1.0x)"
                     : "耕地/苗床 · 被遮挡 (光照 0.15x) · " + sky.reason() + " " + sky.blockerPos());
-        }
-        ClearanceResult clr = scan.smelterClearances().get(vp);
-        if (clr != null) {
-            lines.add(clr.ok()
-                    ? "冶炼台 · 四向净空合格"
-                    : "冶炼台 · 净空被挡: " + clr.blockerPos());
         }
         for (String d : scan.diagnostics()) {
             lines.add("提示 · " + d);
