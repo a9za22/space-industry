@@ -1,0 +1,38 @@
+# Gradle
+.gradle/
+gradle-app.setting
+!gradle/wrapper/gradle-wrapper.jar
+!gradle/wrapper/gradle-wrapper.properties
+
+# Build outputs
+build/
+*/build/
+out/
+*.class
+*.jar
+
+# Runtime / GameTest directories
+run/
+*/run/
+run-data/
+*/run-data/
+logs/
+*/logs/
+
+# Python
+__pycache__/
+*.py[cod]
+
+# IDEs
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/
+.settings/
+.classpath
+.project
+
+# OS
+.DS_Store
+Thumbs.db
