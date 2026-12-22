@@ -12,6 +12,10 @@ public final class HeatLedger {
     private double totalProcessHeat;
     private double totalConstructionHeat;
     private double totalBreachHeat;
+    private double totalWMech;
+    private double totalQLossEnv;
+    private double totalQRelief;
+    private double totalQOpenExhaust;
     private double maxSubstepResidualPerSec;
     private double maxDiscreteResidual;
 
@@ -43,6 +47,42 @@ public final class HeatLedger {
         totalBreachHeat += breachBurnHeat;
     }
 
+    /**
+     * Steam-cycle plant-wide heat step including mechanical work and steam-side
+     * losses, while keeping the legacy {@link #recordSubstep} signature intact.
+     */
+    public void recordSteamSubstep(
+            double dt,
+            double storedRoomsAndBricksAndSteamU,
+            double burnerHeat,
+            double envHeatLoss,
+            double ductHeatLoss,
+            double processHeat,
+            double wMech,
+            double qLossEnv,
+            double qRelief,
+            double qOpenExhaust,
+            double breachBurnHeat
+    ) {
+        double deltaE = storedRoomsAndBricksAndSteamU - currentStoredHeat;
+        double rhs = burnerHeat - envHeatLoss - ductHeatLoss - processHeat - wMech
+                - qLossEnv - qRelief - qOpenExhaust - breachBurnHeat;
+        double residualPerSec = Math.abs(deltaE - rhs) / dt;
+        if (residualPerSec > maxSubstepResidualPerSec) {
+            maxSubstepResidualPerSec = residualPerSec;
+        }
+        currentStoredHeat = storedRoomsAndBricksAndSteamU;
+        totalBurnerHeat += burnerHeat;
+        totalEnvHeatLoss += envHeatLoss;
+        totalDuctHeatLoss += ductHeatLoss;
+        totalProcessHeat += processHeat;
+        totalWMech += wMech;
+        totalQLossEnv += qLossEnv;
+        totalQRelief += qRelief;
+        totalQOpenExhaust += qOpenExhaust;
+        totalBreachHeat += breachBurnHeat;
+    }
+
     public void recordDiscreteEvent(double storedAfter, double constructionHeatRemoved, double breachHeatReleased) {
         double deltaE = storedAfter - currentStoredHeat;
         double rhs = -(constructionHeatRemoved + breachHeatReleased);
@@ -63,7 +103,8 @@ public final class HeatLedger {
     public double cumulativeResidual() {
         double lhs = currentStoredHeat - initialStoredHeat;
         double rhs = totalBurnerHeat - totalEnvHeatLoss - totalDuctHeatLoss - totalProcessHeat
-                - totalConstructionHeat - totalBreachHeat;
+                - totalConstructionHeat - totalBreachHeat
+                - totalWMech - totalQLossEnv - totalQRelief - totalQOpenExhaust;
         return lhs - rhs;
     }
 
@@ -93,6 +134,22 @@ public final class HeatLedger {
 
     public double totalBreachHeat() {
         return totalBreachHeat;
+    }
+
+    public double totalWMech() {
+        return totalWMech;
+    }
+
+    public double totalQLossEnv() {
+        return totalQLossEnv;
+    }
+
+    public double totalQRelief() {
+        return totalQRelief;
+    }
+
+    public double totalQOpenExhaust() {
+        return totalQOpenExhaust;
     }
 
     public double maxSubstepResidualPerSec() {
