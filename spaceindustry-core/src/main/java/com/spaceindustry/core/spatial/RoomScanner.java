@@ -72,6 +72,8 @@ public final class RoomScanner {
     private final class ComponentCollector {
         private final WorldView world;
         private final Set<VoxelPos> roomVoxels;
+        private final int roomIndex;
+        private final NetworkClassifier classifier;
         private final Map<VoxelPos, SkylightResult> skylights = new LinkedHashMap<>();
         private final Map<VoxelPos, SkylightResult> farmlandSkylights = new LinkedHashMap<>();
         private final Map<VoxelPos, ClearanceResult> clearances = new LinkedHashMap<>();
@@ -88,9 +90,16 @@ public final class RoomScanner {
         private final Set<VoxelPos> plateShell = new LinkedHashSet<>();
         private int thermalMassBrickCount;
 
-        ComponentCollector(WorldView world, Set<VoxelPos> roomVoxels) {
+        ComponentCollector(
+                WorldView world,
+                Set<VoxelPos> roomVoxels,
+                int roomIndex,
+                NetworkClassifier classifier
+        ) {
             this.world = world;
             this.roomVoxels = roomVoxels;
+            this.roomIndex = roomIndex;
+            this.classifier = classifier;
         }
 
         void recordInterior(VoxelPos v) {
@@ -109,7 +118,9 @@ public final class RoomScanner {
                 case WALL_THERMOMETER -> thermometers.add(v);
                 case FARMLAND_CROP -> farmlandSkylights.put(v, evaluateSkylight(world, v, roomVoxels));
                 case THERMAL_MASS_BRICK -> thermalMassBrickCount++;
-                case CONDUCTIVE_PLATE -> plateInterior.add(v);
+                case CONDUCTIVE_PLATE -> {
+                    // A floor/interior plate inside a single room belongs to neither plate channel.
+                }
                 case THERMAL_LOUVER -> {
                     // Embedded in a wall as CellKind.GRILLE; reported via ScanNetworkResult.directGrilles.
                 }
@@ -118,28 +129,34 @@ public final class RoomScanner {
             }
         }
 
-        void recordBoundary(VoxelPos n, boolean separatesTwoClosedRooms) {
+        void recordBoundary(VoxelPos n) {
             DeviceRole role = world.getDeviceRole(n);
             switch (role) {
-                case FIREBOX_GRATE -> fireboxes.add(n);
+                case FIREBOX_GRATE -> addBoundaryIfOwner(n, fireboxes);
                 case CONDUCTIVE_PLATE -> {
-                    if (separatesTwoClosedRooms) {
+                    if (classifier.isInteriorPlate(n)) {
                         plateInterior.add(n);
                     } else {
                         plateShell.add(n);
                     }
                 }
-                case EVAPORATOR_CASING -> evaporators.add(n);
-                case STEAM_PISTON -> pistons.add(n);
-                case PRESSURE_RELIEF_VALVE -> reliefValves.add(n);
-                case CONDENSER_BANK -> condensers.add(n);
-                case THERMAL_HEARTH_BED -> hearthBeds.add(n);
-                case WALL_THERMOMETER -> thermometers.add(n);
+                case EVAPORATOR_CASING -> addBoundaryIfOwner(n, evaporators);
+                case STEAM_PISTON -> addBoundaryIfOwner(n, pistons);
+                case PRESSURE_RELIEF_VALVE -> addBoundaryIfOwner(n, reliefValves);
+                case CONDENSER_BANK -> addBoundaryIfOwner(n, condensers);
+                case THERMAL_HEARTH_BED -> addBoundaryIfOwner(n, hearthBeds);
+                case WALL_THERMOMETER -> addBoundaryIfOwner(n, thermometers);
                 case THERMAL_LOUVER -> {
                     // Embedded in a wall as CellKind.GRILLE; reported via ScanNetworkResult.directGrilles.
                 }
                 case NONE, BURNER, SMELTER, DRYER, CROP_BED, STORAGE, HOPPER, FARMLAND_CROP, THERMAL_MASS_BRICK -> {
                 }
+            }
+        }
+
+        private void addBoundaryIfOwner(VoxelPos pos, Set<VoxelPos> target) {
+            if (classifier.ownerRoomOfBoundaryComponent(pos) == roomIndex) {
+                target.add(pos);
             }
         }
 
@@ -152,6 +169,124 @@ public final class RoomScanner {
             Set<VoxelPos> shell = new LinkedHashSet<>(plateShell);
             shell.removeAll(plateInterior);
             return Set.copyOf(shell);
+        }
+    }
+
+    /**
+     * Global per-position classification shared across every CLOSED room in one
+     * network scan. Boundary plates and boundary single-owner components are
+     * decided once from the full 6-neighbor topology so results do not depend on
+     * seed order or room iteration order.
+     */
+    private final class NetworkClassifier {
+        private final WorldView world;
+        private final Set<VoxelPos> rejectedHoppers;
+        private final Map<VoxelPos, Integer> voxelToRoom;
+        private final List<FloodOutcome> floodResults;
+        private final Map<VoxelPos, Integer> unseededRegionCache = new HashMap<>();
+        private final Map<VoxelPos, Boolean> plateInteriorCache = new HashMap<>();
+        private final Map<VoxelPos, Integer> boundaryOwnerCache = new HashMap<>();
+        private final Map<Integer, VoxelPos> roomMinCoordCache = new HashMap<>();
+        private int nextUnseededRegionId;
+
+        NetworkClassifier(
+                WorldView world,
+                Set<VoxelPos> rejectedHoppers,
+                Map<VoxelPos, Integer> voxelToRoom,
+                List<FloodOutcome> floodResults
+        ) {
+            this.world = world;
+            this.rejectedHoppers = rejectedHoppers;
+            this.voxelToRoom = voxelToRoom;
+            this.floodResults = floodResults;
+            this.nextUnseededRegionId = floodResults.size();
+        }
+
+        boolean isInteriorPlate(VoxelPos platePos) {
+            Boolean cached = plateInteriorCache.get(platePos);
+            if (cached != null) {
+                return cached;
+            }
+            Set<Integer> closedRegions = new HashSet<>();
+            for (Direction6 dir : Direction6.values()) {
+                int regionId = closedRegionIdAt(platePos.offset(dir));
+                if (regionId >= 0) {
+                    closedRegions.add(regionId);
+                }
+            }
+            boolean interior = closedRegions.size() >= 2;
+            plateInteriorCache.put(platePos, interior);
+            return interior;
+        }
+
+        int ownerRoomOfBoundaryComponent(VoxelPos componentPos) {
+            Integer cached = boundaryOwnerCache.get(componentPos);
+            if (cached != null) {
+                return cached;
+            }
+            Set<Integer> candidates = new HashSet<>();
+            for (Direction6 dir : Direction6.values()) {
+                Integer idx = voxelToRoom.get(componentPos.offset(dir));
+                if (idx != null && isClosedOutcome(idx)) {
+                    candidates.add(idx);
+                }
+            }
+            int owner = -1;
+            VoxelPos ownerMin = null;
+            for (int idx : candidates) {
+                VoxelPos min = roomMinCoord(idx);
+                if (owner < 0 || min.compareTo(ownerMin) < 0) {
+                    owner = idx;
+                    ownerMin = min;
+                }
+            }
+            boundaryOwnerCache.put(componentPos, owner);
+            return owner;
+        }
+
+        private int closedRegionIdAt(VoxelPos voxel) {
+            if (!world.isPosLoaded(voxel)) {
+                return -1;
+            }
+            Integer idx = voxelToRoom.get(voxel);
+            if (idx != null) {
+                return isClosedOutcome(idx) ? idx : -1;
+            }
+            if (!world.getCellKind(voxel).isRoomVoxelCandidate()) {
+                return -1;
+            }
+            Integer cached = unseededRegionCache.get(voxel);
+            if (cached != null) {
+                return cached;
+            }
+            FloodOutcome fo = floodFill(world, voxel, rejectedHoppers);
+            if (fo.status() == RoomStatus.CLOSED) {
+                int regionId = nextUnseededRegionId++;
+                for (VoxelPos v : fo.voxels()) {
+                    unseededRegionCache.put(v, regionId);
+                }
+                return regionId;
+            }
+            for (VoxelPos v : fo.voxels()) {
+                unseededRegionCache.put(v, -1);
+            }
+            return -1;
+        }
+
+        private boolean isClosedOutcome(int idx) {
+            return floodResults.get(idx).status() == RoomStatus.CLOSED;
+        }
+
+        private VoxelPos roomMinCoord(int idx) {
+            VoxelPos cached = roomMinCoordCache.get(idx);
+            if (cached != null) {
+                return cached;
+            }
+            VoxelPos min = floodResults.get(idx).voxels().stream()
+                    .min(VoxelPos::compareTo)
+                    .orElse(new VoxelPos(0, 0, 0));
+            roomMinCoordCache.put(idx, min);
+            return min;
         }
     }
 
@@ -258,6 +393,8 @@ public final class RoomScanner {
 
         // Read-only cache for empty adjacent cavities not in seeds
         Map<VoxelPos, Boolean> cavityClosedCache = new HashMap<>();
+        NetworkClassifier classifier = new NetworkClassifier(
+                world, rejectedHoppers, voxelToRoom, floodResults);
 
         List<ScannedRoom> rooms = new ArrayList<>();
         Map<String, GrilleLink> grilleMap = new LinkedHashMap<>();
@@ -278,7 +415,7 @@ public final class RoomScanner {
             double exposedG = 0.0;
             int openExtDoors = 0;
             int unclassified = 0;
-            ComponentCollector collector = new ComponentCollector(world, fo.voxels());
+            ComponentCollector collector = new ComponentCollector(world, fo.voxels(), i, classifier);
 
             for (VoxelPos v : fo.voxels()) {
                 collector.recordInterior(v);
@@ -318,12 +455,12 @@ public final class RoomScanner {
                             String key = a + ":" + b + ":" + n.asLong();
                             grilleMap.putIfAbsent(key, new GrilleLink(n, a, b, world.getGrilleOpening(n)));
                         }
-                        collector.recordBoundary(n, true);
+                        collector.recordBoundary(n);
                         // Shared wall face (including closed shared door & connected grille) has 0 passive conductance
                         continue;
                     }
 
-                    collector.recordBoundary(n, false);
+                    collector.recordBoundary(n);
                     // Exposed exterior face
                     exposedFaces++;
                     if (nk == CellKind.SOLID_WALL) {

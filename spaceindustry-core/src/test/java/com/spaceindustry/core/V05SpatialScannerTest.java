@@ -2,6 +2,7 @@ package com.spaceindustry.core;
 
 import com.spaceindustry.core.config.MaterialTier;
 import com.spaceindustry.core.config.SimParams;
+import com.spaceindustry.core.spatial.ClearanceResult;
 import com.spaceindustry.core.spatial.RoomScanner;
 import com.spaceindustry.core.spatial.RoomStatus;
 import com.spaceindustry.core.spatial.ScannedRoom;
@@ -12,7 +13,10 @@ import com.spaceindustry.core.world.InMemoryVoxelWorld;
 import com.spaceindustry.core.world.VoxelPos;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -21,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class V05SpatialScannerTest {
@@ -67,6 +72,56 @@ class V05SpatialScannerTest {
                 }
             }
         }
+    }
+
+    private static void assertNetworkPlateChannelsDisjoint(List<ScannedRoom> rooms) {
+        Set<VoxelPos> allInterior = new HashSet<>();
+        Set<VoxelPos> allShell = new HashSet<>();
+        for (ScannedRoom room : rooms) {
+            assertTrue(Collections.disjoint(
+                            room.conductivePlateInteriorPositions(),
+                            room.conductivePlateShellPositions()),
+                    "plate channels must be disjoint within a room");
+            allInterior.addAll(room.conductivePlateInteriorPositions());
+            allShell.addAll(room.conductivePlateShellPositions());
+        }
+        assertTrue(Collections.disjoint(allInterior, allShell),
+                "a plate must never be interior in one room and shell in another");
+    }
+
+    private static InMemoryVoxelWorld buildTwoRoomCornerPlateWorld(VoxelPos platePos) {
+        InMemoryVoxelWorld world = new InMemoryVoxelWorld();
+        for (int x = 0; x <= 3; x++) {
+            for (int y = 0; y <= 4; y++) {
+                for (int z = 0; z <= 3; z++) {
+                    world.setSolid(new VoxelPos(x, y, z), MaterialTier.T1, false);
+                }
+            }
+        }
+        for (int y = 1; y <= 3; y++) {
+            world.setAir(new VoxelPos(1, y, 2)); // Room A west of the plate
+            world.setAir(new VoxelPos(2, y, 1)); // Room B north of the plate
+        }
+        setWallDevice(world, platePos, MaterialTier.T1, DeviceRole.CONDUCTIVE_PLATE);
+        return world;
+    }
+
+    private static InMemoryVoxelWorld buildThreeRoomJunctionPlateWorld(VoxelPos platePos) {
+        InMemoryVoxelWorld world = new InMemoryVoxelWorld();
+        for (int x = 0; x <= 4; x++) {
+            for (int y = 0; y <= 4; y++) {
+                for (int z = 0; z <= 4; z++) {
+                    world.setSolid(new VoxelPos(x, y, z), MaterialTier.T1, false);
+                }
+            }
+        }
+        for (int y = 1; y <= 3; y++) {
+            world.setAir(new VoxelPos(1, y, 2)); // Room A west of the plate
+            world.setAir(new VoxelPos(3, y, 2)); // Room B east of the plate
+            world.setAir(new VoxelPos(2, y, 1)); // Room C north of the plate
+        }
+        setWallDevice(world, platePos, MaterialTier.T1, DeviceRole.CONDUCTIVE_PLATE);
+        return world;
     }
 
     @Test
@@ -269,6 +324,8 @@ class V05SpatialScannerTest {
             assertEquals(expected.multiplier(), actual.multiplier(), 1e-9,
                     "multiplier mismatch at " + pos);
             assertEquals(expected.blockerPos(), actual.blockerPos(), "blocker mismatch at " + pos);
+            assertEquals(expected.reason(), actual.reason(), "reason mismatch at " + pos);
+            assertEquals(expected.bedPos(), actual.bedPos(), "bedPos mismatch at " + pos);
         }
 
         SkylightResult clear = farmlandRoom.farmlandSkylights().get(clearPos);
@@ -332,17 +389,16 @@ class V05SpatialScannerTest {
         assertEquals(bricks.size(), withBricks.thermalMassBrickCount());
         assertEquals(plain.voxels().size(), withBricks.voxels().size());
 
-        int volume = withBricks.voxels().size();
+        double perVoxel = params.heatCapacityPerVoxel();
         double cSolid = params.steamParams().solidThermalMassPerBrick();
-        double baseCapacity = 1.2 * volume;
-        double effectiveCapacity = baseCapacity
-                + withBricks.thermalMassBrickCount() * cSolid;
-        assertEquals(1.2 * volume + bricks.size() * cSolid, effectiveCapacity, 1e-9);
-        assertEquals(1.2 * plain.voxels().size(), baseCapacity,
-                "baseline heat capacity must be 1.2 * V");
-        assertTrue(effectiveCapacity > baseCapacity);
-        assertEquals(baseCapacity + bricks.size() * cSolid,
-                effectiveCapacity, 1e-9, "each brick adds exactly C_solid");
+        int volume = withBricks.voxels().size();
+        double baseline = plain.effectiveHeatCapacityU(params);
+        double withBricksCapacity = withBricks.effectiveHeatCapacityU(params);
+        assertEquals(perVoxel * volume, baseline, 1e-9);
+        assertEquals(perVoxel * volume + bricks.size() * cSolid, withBricksCapacity, 1e-9);
+        assertEquals(bricks.size() * cSolid, withBricksCapacity - baseline, 1e-9,
+                "each brick adds exactly C_solid");
+        assertTrue(withBricksCapacity > baseline);
     }
 
     @Test
@@ -375,5 +431,271 @@ class V05SpatialScannerTest {
         assertTrue(legacy.conductivePlateInteriorPositions().isEmpty());
         assertTrue(legacy.conductivePlateShellPositions().isEmpty());
         assertTrue(legacy.farmlandSkylights().isEmpty());
+    }
+
+    @Test
+    void floorConductivePlateInsideRoomBelongsToNeitherPlateChannel() {
+        RoomScanner scanner = new RoomScanner(SimParams.defaults());
+
+        InMemoryVoxelWorld singleRoom = new InMemoryVoxelWorld();
+        fillBoxRoom(singleRoom, 1, 1, 1, 4, 3, 4);
+        VoxelPos floorPlate = new VoxelPos(2, 1, 2);
+        singleRoom.setDevice(floorPlate, DeviceRole.CONDUCTIVE_PLATE);
+        ScannedRoom single = scanner.scanRoom(singleRoom, new VoxelPos(1, 1, 1));
+        assertEquals(RoomStatus.CLOSED, single.status());
+        assertFalse(single.conductivePlateInteriorPositions().contains(floorPlate));
+        assertFalse(single.conductivePlateShellPositions().contains(floorPlate));
+        assertTrue(single.conductivePlateInteriorPositions().isEmpty());
+        assertTrue(single.conductivePlateShellPositions().isEmpty());
+
+        InMemoryVoxelWorld doubleRoom = buildDoubleRoom();
+        VoxelPos floorInWest = new VoxelPos(3, 1, 3);
+        VoxelPos sharedPlate = new VoxelPos(6, 2, 2);
+        doubleRoom.setDevice(floorInWest, DeviceRole.CONDUCTIVE_PLATE);
+        setWallDevice(doubleRoom, sharedPlate, MaterialTier.T1, DeviceRole.CONDUCTIVE_PLATE);
+        RoomScanner.ScanNetworkResult net = scanner.scanNetwork(doubleRoom,
+                List.of(new VoxelPos(5, 1, 3), new VoxelPos(7, 1, 3)));
+        ScannedRoom west = net.roomContaining(new VoxelPos(5, 1, 3));
+        ScannedRoom east = net.roomContaining(new VoxelPos(7, 1, 3));
+        assertNotNull(west);
+        assertNotNull(east);
+        assertEquals(Set.of(sharedPlate), west.conductivePlateInteriorPositions());
+        assertFalse(west.conductivePlateInteriorPositions().contains(floorInWest));
+        assertFalse(west.conductivePlateShellPositions().contains(floorInWest));
+        assertTrue(west.conductivePlateShellPositions().isEmpty());
+        assertEquals(Set.of(sharedPlate), east.conductivePlateInteriorPositions());
+        assertTrue(east.conductivePlateShellPositions().isEmpty());
+        assertNetworkPlateChannelsDisjoint(net.rooms());
+    }
+
+    @Test
+    void cornerAndJunctionPlatesAreClassifiedConsistentlyNetworkWide() {
+        RoomScanner scanner = new RoomScanner(SimParams.defaults());
+
+        // Two CLOSED rooms meet at one corner plate block (west face and north face).
+        VoxelPos cornerPlate = new VoxelPos(2, 2, 2);
+        InMemoryVoxelWorld cornerWorld = buildTwoRoomCornerPlateWorld(cornerPlate);
+        VoxelPos cornerSeedA = new VoxelPos(1, 1, 2);
+        VoxelPos cornerSeedB = new VoxelPos(2, 1, 1);
+        RoomScanner.ScanNetworkResult cornerNet = scanner.scanNetwork(
+                cornerWorld, List.of(cornerSeedA, cornerSeedB));
+        assertEquals(2, cornerNet.rooms().size());
+        ScannedRoom cornerA = cornerNet.roomContaining(cornerSeedA);
+        ScannedRoom cornerB = cornerNet.roomContaining(cornerSeedB);
+        assertNotNull(cornerA);
+        assertNotNull(cornerB);
+        assertEquals(RoomStatus.CLOSED, cornerA.status());
+        assertEquals(RoomStatus.CLOSED, cornerB.status());
+        assertEquals(Set.of(cornerPlate), cornerA.conductivePlateInteriorPositions());
+        assertEquals(Set.of(cornerPlate), cornerB.conductivePlateInteriorPositions());
+        assertFalse(cornerA.conductivePlateShellPositions().contains(cornerPlate));
+        assertFalse(cornerB.conductivePlateShellPositions().contains(cornerPlate));
+        assertNetworkPlateChannelsDisjoint(cornerNet.rooms());
+
+        // Single-room scanRoom must inspect all 6 faces: the same corner plate touches
+        // Room A and the perpendicular adjacent closed (unseeded) cavity B.
+        ScannedRoom cornerSingleScan = scanner.scanRoom(cornerWorld, cornerSeedA);
+        assertEquals(RoomStatus.CLOSED, cornerSingleScan.status());
+        assertEquals(Set.of(cornerPlate), cornerSingleScan.conductivePlateInteriorPositions());
+        assertFalse(cornerSingleScan.conductivePlateShellPositions().contains(cornerPlate));
+        assertTrue(cornerSingleScan.conductivePlateShellPositions().isEmpty());
+
+        // Three CLOSED rooms meet at one junction plate block (west, east, and north faces).
+        VoxelPos junctionPlate = new VoxelPos(2, 2, 2);
+        InMemoryVoxelWorld junctionWorld = buildThreeRoomJunctionPlateWorld(junctionPlate);
+        VoxelPos seedA = new VoxelPos(1, 1, 2);
+        VoxelPos seedB = new VoxelPos(3, 1, 2);
+        VoxelPos seedC = new VoxelPos(2, 1, 1);
+        RoomScanner.ScanNetworkResult junctionNet = scanner.scanNetwork(
+                junctionWorld, List.of(seedA, seedB, seedC));
+        assertEquals(3, junctionNet.rooms().size());
+        ScannedRoom junctionA = junctionNet.roomContaining(seedA);
+        ScannedRoom junctionB = junctionNet.roomContaining(seedB);
+        ScannedRoom junctionC = junctionNet.roomContaining(seedC);
+        assertNotNull(junctionA);
+        assertNotNull(junctionB);
+        assertNotNull(junctionC);
+        assertEquals(RoomStatus.CLOSED, junctionA.status());
+        assertEquals(RoomStatus.CLOSED, junctionB.status());
+        assertEquals(RoomStatus.CLOSED, junctionC.status());
+        assertEquals(Set.of(junctionPlate), junctionA.conductivePlateInteriorPositions());
+        assertEquals(Set.of(junctionPlate), junctionB.conductivePlateInteriorPositions());
+        assertEquals(Set.of(junctionPlate), junctionC.conductivePlateInteriorPositions());
+        assertFalse(junctionA.conductivePlateShellPositions().contains(junctionPlate));
+        assertFalse(junctionB.conductivePlateShellPositions().contains(junctionPlate));
+        assertFalse(junctionC.conductivePlateShellPositions().contains(junctionPlate));
+        assertNetworkPlateChannelsDisjoint(junctionNet.rooms());
+    }
+
+    @Test
+    void sharedWallSingleOwnerComponentsAreOwnedByExactlyOneRoomRegardlessOfSeedOrder() {
+        InMemoryVoxelWorld world = buildDoubleRoom();
+        VoxelPos firebox = new VoxelPos(6, 2, 2);
+        VoxelPos evaporator = new VoxelPos(6, 2, 3);
+        VoxelPos piston = new VoxelPos(6, 2, 4);
+        VoxelPos reliefValve = new VoxelPos(6, 3, 2);
+        VoxelPos condenser = new VoxelPos(6, 3, 3);
+        VoxelPos hearthBed = new VoxelPos(6, 3, 4);
+        VoxelPos thermometer = new VoxelPos(6, 4, 2);
+        setWallDevice(world, firebox, MaterialTier.T1, DeviceRole.FIREBOX_GRATE);
+        setWallDevice(world, evaporator, MaterialTier.T1, DeviceRole.EVAPORATOR_CASING);
+        setWallDevice(world, piston, MaterialTier.T1, DeviceRole.STEAM_PISTON);
+        setWallDevice(world, reliefValve, MaterialTier.T1, DeviceRole.PRESSURE_RELIEF_VALVE);
+        setWallDevice(world, condenser, MaterialTier.T1, DeviceRole.CONDENSER_BANK);
+        setWallDevice(world, hearthBed, MaterialTier.T1, DeviceRole.THERMAL_HEARTH_BED);
+        setWallDevice(world, thermometer, MaterialTier.T1, DeviceRole.WALL_THERMOMETER);
+
+        VoxelPos westSeed = new VoxelPos(5, 1, 3);
+        VoxelPos eastSeed = new VoxelPos(7, 1, 3);
+        RoomScanner scanner = new RoomScanner(SimParams.defaults());
+
+        for (List<VoxelPos> seeds : List.of(
+                List.of(westSeed, eastSeed),
+                List.of(eastSeed, westSeed))) {
+            RoomScanner.ScanNetworkResult net = scanner.scanNetwork(world, seeds);
+            assertEquals(2, net.rooms().size());
+            ScannedRoom west = net.roomContaining(westSeed);
+            ScannedRoom east = net.roomContaining(eastSeed);
+            assertNotNull(west);
+            assertNotNull(east);
+            assertTrue(west.minCoord().compareTo(east.minCoord()) < 0);
+            assertEquals(Set.of(firebox), west.fireboxPositions());
+            assertEquals(Set.of(evaporator), west.evaporatorPositions());
+            assertEquals(Set.of(piston), west.pistonPositions());
+            assertEquals(Set.of(reliefValve), west.reliefValvePositions());
+            assertEquals(Set.of(condenser), west.condenserPositions());
+            assertEquals(Set.of(hearthBed), west.hearthBedPositions());
+            assertEquals(Set.of(thermometer), west.thermometerPositions());
+            assertTrue(east.fireboxPositions().isEmpty());
+            assertTrue(east.evaporatorPositions().isEmpty());
+            assertTrue(east.pistonPositions().isEmpty());
+            assertTrue(east.reliefValvePositions().isEmpty());
+            assertTrue(east.condenserPositions().isEmpty());
+            assertTrue(east.hearthBedPositions().isEmpty());
+            assertTrue(east.thermometerPositions().isEmpty());
+
+            int fireboxOccurrences = 0;
+            int evaporatorOccurrences = 0;
+            for (ScannedRoom room : net.rooms()) {
+                if (room.fireboxPositions().contains(firebox)) {
+                    fireboxOccurrences++;
+                }
+                if (room.evaporatorPositions().contains(evaporator)) {
+                    evaporatorOccurrences++;
+                }
+            }
+            assertEquals(1, fireboxOccurrences);
+            assertEquals(1, evaporatorOccurrences);
+        }
+    }
+
+    @Test
+    void scannedRoomDefensivelyCopiesCollectionsAndRejectsOverlappingPlateSets() {
+        VoxelPos v1 = new VoxelPos(1, 1, 1);
+        VoxelPos v2 = new VoxelPos(2, 2, 2);
+        VoxelPos v3 = new VoxelPos(3, 3, 3);
+        SkylightResult sky = new SkylightResult(v1, true, 1.0, "见天", null);
+        ClearanceResult clearance = new ClearanceResult(v1, true, null);
+
+        Set<VoxelPos> voxels = new HashSet<>(Set.of(v1));
+        Map<VoxelPos, SkylightResult> bedSkylights = new HashMap<>(Map.of(v1, sky));
+        Map<VoxelPos, ClearanceResult> smelterClearances = new HashMap<>(Map.of(v1, clearance));
+        Set<VoxelPos> burners = new HashSet<>(Set.of(v1));
+        Set<VoxelPos> dryers = new HashSet<>(Set.of(v1));
+        List<String> diagnostics = new ArrayList<>(List.of("diag"));
+        Set<VoxelPos> fireboxes = new HashSet<>(Set.of(v1));
+        Set<VoxelPos> evaporators = new HashSet<>(Set.of(v1));
+        Set<VoxelPos> condensers = new HashSet<>(Set.of(v1));
+        Set<VoxelPos> pistons = new HashSet<>(Set.of(v1));
+        Set<VoxelPos> reliefValves = new HashSet<>(Set.of(v1));
+        Set<VoxelPos> hearthBeds = new HashSet<>(Set.of(v1));
+        Set<VoxelPos> thermometers = new HashSet<>(Set.of(v1));
+        Set<VoxelPos> plateInterior = new HashSet<>(Set.of(v1));
+        Set<VoxelPos> plateShell = new HashSet<>(Set.of(v2));
+        Map<VoxelPos, SkylightResult> farmlandSkylights = new HashMap<>(Map.of(v1, sky));
+
+        ScannedRoom room = new ScannedRoom(
+                RoomStatus.CLOSED, voxels, v1, 6, 6, 0.24, 0, 0,
+                bedSkylights, smelterClearances, burners, dryers, diagnostics,
+                2,
+                fireboxes, evaporators, condensers, pistons, reliefValves,
+                hearthBeds, thermometers, plateInterior, plateShell, farmlandSkylights);
+
+        voxels.add(v2);
+        burners.add(v2);
+        dryers.add(v2);
+        bedSkylights.put(v2, sky);
+        smelterClearances.put(v2, clearance);
+        diagnostics.add("mutated");
+        fireboxes.add(v2);
+        evaporators.add(v2);
+        condensers.add(v2);
+        pistons.add(v2);
+        reliefValves.add(v2);
+        hearthBeds.add(v2);
+        thermometers.add(v2);
+        plateInterior.add(v2);
+        plateShell.add(v3);
+        farmlandSkylights.clear();
+
+        assertEquals(Set.of(v1), room.voxels());
+        assertEquals(Map.of(v1, sky), room.bedSkylights());
+        assertEquals(Map.of(v1, clearance), room.smelterClearances());
+        assertEquals(Set.of(v1), room.burnerPositions());
+        assertEquals(Set.of(v1), room.dryerPositions());
+        assertEquals(List.of("diag"), room.diagnostics());
+        assertEquals(2, room.thermalMassBrickCount());
+        assertEquals(Set.of(v1), room.fireboxPositions());
+        assertEquals(Set.of(v1), room.evaporatorPositions());
+        assertEquals(Set.of(v1), room.condenserPositions());
+        assertEquals(Set.of(v1), room.pistonPositions());
+        assertEquals(Set.of(v1), room.reliefValvePositions());
+        assertEquals(Set.of(v1), room.hearthBedPositions());
+        assertEquals(Set.of(v1), room.thermometerPositions());
+        assertEquals(Set.of(v1), room.conductivePlateInteriorPositions());
+        assertEquals(Set.of(v2), room.conductivePlateShellPositions());
+        assertEquals(Map.of(v1, sky), room.farmlandSkylights());
+
+        assertThrows(UnsupportedOperationException.class, () -> room.voxels().add(v2));
+        assertThrows(UnsupportedOperationException.class, () -> room.fireboxPositions().add(v2));
+        assertThrows(UnsupportedOperationException.class, () -> room.bedSkylights().clear());
+        assertThrows(UnsupportedOperationException.class, () -> room.diagnostics().add("x"));
+
+        Set<VoxelPos> legacyVoxels = new HashSet<>(Set.of(v1));
+        List<String> legacyDiagnostics = new ArrayList<>(List.of("legacy"));
+        ScannedRoom legacy = new ScannedRoom(
+                RoomStatus.BREACHED, legacyVoxels, v1, 6, 6, 0.0, 0, 0,
+                Map.of(), Map.of(), Set.of(), Set.of(), legacyDiagnostics);
+        legacyVoxels.add(v2);
+        legacyDiagnostics.add("changed");
+        assertEquals(Set.of(v1), legacy.voxels());
+        assertEquals(List.of("legacy"), legacy.diagnostics());
+
+        ScannedRoom nullCollections = new ScannedRoom(
+                RoomStatus.BREACHED, null, v1, 0, 0, 0.0, 0, 0,
+                null, null, null, null, null,
+                0, null, null, null, null, null, null, null, null, null, null);
+        assertTrue(nullCollections.voxels().isEmpty());
+        assertTrue(nullCollections.bedSkylights().isEmpty());
+        assertTrue(nullCollections.smelterClearances().isEmpty());
+        assertTrue(nullCollections.burnerPositions().isEmpty());
+        assertTrue(nullCollections.dryerPositions().isEmpty());
+        assertTrue(nullCollections.diagnostics().isEmpty());
+        assertTrue(nullCollections.fireboxPositions().isEmpty());
+        assertTrue(nullCollections.evaporatorPositions().isEmpty());
+        assertTrue(nullCollections.condenserPositions().isEmpty());
+        assertTrue(nullCollections.pistonPositions().isEmpty());
+        assertTrue(nullCollections.reliefValvePositions().isEmpty());
+        assertTrue(nullCollections.hearthBedPositions().isEmpty());
+        assertTrue(nullCollections.thermometerPositions().isEmpty());
+        assertTrue(nullCollections.conductivePlateInteriorPositions().isEmpty());
+        assertTrue(nullCollections.conductivePlateShellPositions().isEmpty());
+        assertTrue(nullCollections.farmlandSkylights().isEmpty());
+
+        assertThrows(IllegalArgumentException.class, () -> new ScannedRoom(
+                RoomStatus.CLOSED, Set.of(v1), v1, 6, 6, 0.24, 0, 0,
+                Map.of(), Map.of(), Set.of(), Set.of(), List.of(),
+                0, Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(),
+                Set.of(v3), Set.of(v3), Map.of()));
     }
 }
