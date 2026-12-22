@@ -33,9 +33,40 @@ public final class ThermalNetworkSolver {
             List<ThermalEdge> edges
     ) {
         int n = capacities.length;
+        return solveWithVirtualBoundaries(
+                dt, capacities, storedHeatBefore, envConductance, explicitHeatU,
+                new double[n], new double[n], edges);
+    }
+
+    /**
+     * Backward-Euler solve with optional virtual temperature boundaries attached
+     * to rooms (used by the coupled thermal-steam component solver). Each room
+     * {@code i} receives a virtual conductance {@code virtualG[i]} tied to a
+     * reference offset {@code virtualRefDeltaT[i] = T_ref - T_ambient}, adding
+     * {@code dt * virtualG[i]} to the diagonal and
+     * {@code dt * virtualG[i] * virtualRefDeltaT[i]} to the right-hand side.
+     * Passing null or zero arrays is equivalent to the legacy {@link #step}.
+     */
+    public StepResult solveWithVirtualBoundaries(
+            double dt,
+            double[] capacities,
+            double[] storedBefore,
+            double[] envG,
+            double[] explicitQ,
+            double[] virtualG,
+            double[] virtualRefDeltaT,
+            List<ThermalEdge> edges
+    ) {
+        int n = capacities.length;
         int m = edges.size();
         if (n == 0) {
             return new StepResult(new double[0], new double[0], new double[0], new double[0], new double[0]);
+        }
+        if (virtualG != null && virtualG.length != n) {
+            throw new IllegalArgumentException("virtualG length " + virtualG.length + " != " + n);
+        }
+        if (virtualRefDeltaT != null && virtualRefDeltaT.length != n) {
+            throw new IllegalArgumentException("virtualRefDeltaT length " + virtualRefDeltaT.length + " != " + n);
         }
 
         double[] edgeG = new double[m];
@@ -63,8 +94,10 @@ public final class ThermalNetworkSolver {
             double[][] a = new double[n][n];
             double[] b = new double[n];
             for (int i = 0; i < n; i++) {
-                a[i][i] = capacities[i] + dt * envConductance[i];
-                b[i] = storedHeatBefore[i] + explicitHeatU[i];
+                double vg = (virtualG != null) ? virtualG[i] : 0.0;
+                double vref = (virtualRefDeltaT != null) ? virtualRefDeltaT[i] : 0.0;
+                a[i][i] = capacities[i] + dt * envG[i] + dt * vg;
+                b[i] = storedBefore[i] + explicitQ[i] + dt * vg * vref;
             }
             for (int e = 0; e < m; e++) {
                 ThermalEdge edge = edges.get(e);
@@ -109,7 +142,7 @@ public final class ThermalNetworkSolver {
         double[] endTemp = new double[n];
         for (int i = 0; i < n; i++) {
             storedAfter[i] = capacities[i] * x[i];
-            envLoss[i] = dt * envConductance[i] * x[i];
+            envLoss[i] = dt * envG[i] * x[i];
             endTemp[i] = params.ambientTempC() + x[i];
         }
 
