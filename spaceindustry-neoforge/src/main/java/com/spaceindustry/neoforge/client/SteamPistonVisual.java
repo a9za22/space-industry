@@ -69,7 +69,10 @@ public class SteamPistonVisual extends AbstractBlockEntityVisual<SteamPistonBloc
     private void updateTransform(float partialTick) {
         ClientVisualSyncHandler.LoopSnapshot snapshot = level == null ? null
                 : ClientVisualSyncHandler.loopAtPort(level.dimension(), pos);
-        float rpm = snapshot == null || snapshot.frozen() ? 0.0f : (float) Math.abs(snapshot.rpm());
+        double rpm = 0.0;
+        if (snapshot != null && !snapshot.frozen() && Double.isFinite(snapshot.rpm())) {
+            rpm = Math.abs(snapshot.rpm());
+        }
         boolean surging = snapshot != null && !snapshot.frozen() && snapshot.surging();
         boolean relieving = snapshot != null && !snapshot.frozen() && snapshot.reliefActive();
         double gameTime = (level == null ? 0.0 : level.getGameTime()) + partialTick;

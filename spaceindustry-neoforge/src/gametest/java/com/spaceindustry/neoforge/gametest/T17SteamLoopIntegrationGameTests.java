@@ -1,6 +1,7 @@
 package com.spaceindustry.neoforge.gametest;
 
 import com.spaceindustry.core.spatial.RoomStatus;
+import com.spaceindustry.core.world.VoxelPos;
 import com.spaceindustry.neoforge.SpaceIndustryMod;
 import com.spaceindustry.neoforge.block.components.BlackbodyGlow;
 import com.spaceindustry.neoforge.block.components.CondenserBankBlockEntity;
@@ -20,6 +21,7 @@ import com.spaceindustry.neoforge.registry.ModBlocks;
 import com.spaceindustry.neoforge.state.RoomWorldManager;
 import com.spaceindustry.neoforge.state.SpaceIndustrySavedData;
 import com.spaceindustry.neoforge.state.SteamLoopRuntime;
+import com.spaceindustry.neoforge.world.NeoForgeWorldView;
 import com.simibubi.create.AllBlocks;
 import com.simibubi.create.content.kinetics.KineticNetwork;
 import com.simibubi.create.content.kinetics.RotationPropagator;
@@ -36,6 +38,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -54,6 +57,7 @@ import java.lang.management.ManagementFactory;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 @GameTestHolder(SpaceIndustryMod.MOD_ID)
 @PrefixGameTestTemplate(false)
@@ -761,6 +765,157 @@ public final class T17SteamLoopIntegrationGameTests {
         return loop.state().waterMassKg() + loop.state().condensateMassKg()
                 + loop.state().highSteamMassKg() + loop.state().lowSteamMassKg()
                 + loop.state().pendingReturnKg();
+    }
+
+    // ------------------------------------------------------------------
+    // Initial per-player chunk-watch snapshots (fallback + border chunks)
+    // ------------------------------------------------------------------
+
+    @GameTest(templateNamespace = SpaceIndustryMod.MOD_ID, template = TEMPLATE)
+    public static void visualSyncChunkWatchSnapshotsCoverOverlapAndBorderChunks(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        RoomWorldManager mgr = RoomWorldManager.get(level);
+        ClientVisualSyncHandler.clearAll();
+        mgr.loadFromSavedData(new SpaceIndustrySavedData());
+
+        BlockPos origin = h.absolutePos(BlockPos.ZERO);
+        int relX0 = Math.floorMod(-origin.getX(), 16);
+        int relZ0 = Math.floorMod(-origin.getZ(), 16);
+        int relX15 = Math.floorMod(15 - origin.getX(), 16);
+        int relZ15 = Math.floorMod(15 - origin.getZ(), 16);
+        BlockPos edge0Pos = origin.offset(relX0, 2, relZ0);
+        BlockPos edge15Pos = origin.offset(relX15, 2, relZ15);
+        VoxelPos roomVoxelEdge0 = NeoForgeWorldView.toVoxelPos(edge0Pos);
+        VoxelPos roomVoxelEdge15 = NeoForgeWorldView.toVoxelPos(edge15Pos);
+        Set<VoxelPos> roomVoxels = Set.of(roomVoxelEdge0, roomVoxelEdge15);
+
+        VoxelPos loopPortEdge0 = NeoForgeWorldView.toVoxelPos(origin.offset(relX0, 4, relZ0));
+        VoxelPos loopPortEdge15 = NeoForgeWorldView.toVoxelPos(origin.offset(relX15, 4, relZ15));
+
+        SpaceIndustrySavedData data = new SpaceIndustrySavedData();
+        data.replaceRooms(List.of(new SpaceIndustrySavedData.PersistedRoom(
+                "room-watch", RoomStatus.CLOSED, 0.0, 0.0, roomVoxelEdge0, roomVoxels, true)));
+        data.replaceSteamLoops(List.of(new SpaceIndustrySavedData.PersistedSteamLoop(
+                "loop-watch", 1L,
+                Set.of(loopPortEdge0, loopPortEdge15), Set.of(), Set.of(),
+                1.0, 0.0, 0.0, 0.0,
+                0.0, 0.0, 0.0, 0.0,
+                0.0, 0L)));
+        mgr.loadFromSavedData(data);
+
+        ChunkPos edgeChunk0 = new ChunkPos(edge0Pos);
+        ChunkPos edgeChunk15 = new ChunkPos(edge15Pos);
+
+        h.assertTrue(mgr.visualRoomSample("room-watch") == null,
+                "persisted room must not have a dirty-filter sample before first rescan");
+        h.assertTrue(mgr.visualLoopSample("loop-watch") == null,
+                "persisted loop must not have a dirty-filter sample before first rescan");
+
+        List<RoomVisualSyncPayload> roomOverlap0 = mgr.roomVisualSnapshotsForChunk(edgeChunk0);
+        h.assertTrue(roomOverlap0.size() == 1 && "room-watch".equals(roomOverlap0.get(0).roomId()),
+                "room snapshot must cover overlapping chunk " + edgeChunk0 + ", got " + roomOverlap0);
+        List<RoomVisualSyncPayload> roomOverlap15 = mgr.roomVisualSnapshotsForChunk(edgeChunk15);
+        h.assertTrue(roomOverlap15.size() == 1 && "room-watch".equals(roomOverlap15.get(0).roomId()),
+                "room snapshot must cover overlapping chunk " + edgeChunk15 + ", got " + roomOverlap15);
+        assertRoomSnapshot(h, mgr, new ChunkPos(edgeChunk0.x - 1, edgeChunk0.z), "west border chunk");
+        assertRoomSnapshot(h, mgr, new ChunkPos(edgeChunk0.x, edgeChunk0.z - 1), "north border chunk");
+        assertRoomSnapshot(h, mgr, new ChunkPos(edgeChunk15.x + 1, edgeChunk15.z), "east border chunk");
+        assertRoomSnapshot(h, mgr, new ChunkPos(edgeChunk15.x, edgeChunk15.z + 1), "south border chunk");
+        ChunkPos unrelated = new ChunkPos(edgeChunk0.x + 16, edgeChunk0.z + 16);
+        h.assertTrue(mgr.roomVisualSnapshotsForChunk(unrelated).isEmpty(),
+                "unrelated chunk must not return room snapshots");
+        h.assertTrue(mgr.roomVisualSnapshotsForChunk(edgeChunk0).equals(roomOverlap0),
+                "steady room snapshots must repeat identically on subsequent chunk watch events");
+
+        List<SteamLoopVisualSyncPayload> loopOverlap0 = mgr.loopVisualSnapshotsForChunk(edgeChunk0);
+        h.assertTrue(loopOverlap0.size() == 1 && "loop-watch".equals(loopOverlap0.get(0).loopId())
+                        && loopOverlap0.get(0).portCells().size() == 2,
+                "loop snapshot must cover overlapping chunk " + edgeChunk0 + ", got " + loopOverlap0);
+        List<SteamLoopVisualSyncPayload> loopOverlap15 = mgr.loopVisualSnapshotsForChunk(edgeChunk15);
+        h.assertTrue(loopOverlap15.size() == 1 && "loop-watch".equals(loopOverlap15.get(0).loopId()),
+                "loop snapshot must cover overlapping chunk " + edgeChunk15 + ", got " + loopOverlap15);
+        assertLoopSnapshot(h, mgr, new ChunkPos(edgeChunk0.x - 1, edgeChunk0.z), "west border chunk");
+        assertLoopSnapshot(h, mgr, new ChunkPos(edgeChunk0.x, edgeChunk0.z - 1), "north border chunk");
+        assertLoopSnapshot(h, mgr, new ChunkPos(edgeChunk15.x + 1, edgeChunk15.z), "east border chunk");
+        assertLoopSnapshot(h, mgr, new ChunkPos(edgeChunk15.x, edgeChunk15.z + 1), "south border chunk");
+        h.assertTrue(mgr.loopVisualSnapshotsForChunk(unrelated).isEmpty(),
+                "unrelated chunk must not return loop snapshots");
+        h.assertTrue(mgr.loopVisualSnapshotsForChunk(edgeChunk0).equals(loopOverlap0),
+                "idle loop snapshots must repeat identically on subsequent chunk watch events");
+
+        // Null player is a no-op (no PacketDistributor call).
+        mgr.sendVisualSnapshotsForChunk(null, edgeChunk0);
+
+        mgr.loadFromSavedData(new SpaceIndustrySavedData());
+        ClientVisualSyncHandler.clearAll();
+        h.succeed();
+    }
+
+    private static void assertRoomSnapshot(GameTestHelper h, RoomWorldManager mgr, ChunkPos pos, String label) {
+        List<RoomVisualSyncPayload> snapshots = mgr.roomVisualSnapshotsForChunk(pos);
+        h.assertTrue(snapshots.size() == 1 && "room-watch".equals(snapshots.get(0).roomId()),
+                "room snapshot must cover " + label + " " + pos + ", got " + snapshots);
+    }
+
+    private static void assertLoopSnapshot(GameTestHelper h, RoomWorldManager mgr, ChunkPos pos, String label) {
+        List<SteamLoopVisualSyncPayload> snapshots = mgr.loopVisualSnapshotsForChunk(pos);
+        h.assertTrue(snapshots.size() == 1 && "loop-watch".equals(snapshots.get(0).loopId()),
+                "loop snapshot must cover " + label + " " + pos + ", got " + snapshots);
+    }
+
+    @GameTest(templateNamespace = SpaceIndustryMod.MOD_ID, template = TEMPLATE)
+    public static void clearCacheResetsVisualSyncTrackersOnRemovedManagers(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        RoomWorldManager mgr = RoomWorldManager.get(level);
+        ClientVisualSyncHandler.clearAll();
+        mgr.loadFromSavedData(new SpaceIndustrySavedData());
+
+        int ox = 1, oy = 1, oz = 2;
+        buildDoubleRoom(h, ox, oy, oz);
+        h.setBlock(rel(ox, oy, oz, 5, 1, 3), ModBlocks.STEAM_PISTON.get().defaultBlockState());
+        h.setBlock(rel(ox, oy, oz, 5, 1, 4), ModBlocks.PRESSURE_RELIEF_VALVE.get().defaultBlockState());
+        h.setBlock(rel(ox, oy, oz, 6, 1, 3), ModBlocks.EVAPORATOR_CASING.get().defaultBlockState());
+        h.setBlock(rel(ox, oy, oz, 7, 1, 3), ModBlocks.CONDENSER_BANK.get().defaultBlockState());
+
+        BlockPos westAnchorAbs = h.absolutePos(rel(ox, oy, oz, 2, 1, 2));
+        BlockPos eastAnchorAbs = h.absolutePos(rel(ox, oy, oz, 9, 1, 2));
+        BlockPos evapAbs = h.absolutePos(rel(ox, oy, oz, 6, 1, 3));
+        mgr.forceRescan(List.of(westAnchorAbs, eastAnchorAbs));
+
+        RoomWorldManager.RuntimeRoom west = mgr.roomAt(westAnchorAbs);
+        SteamLoopRuntime.ActiveLoop loop = mgr.steamLoopAt(evapAbs);
+        h.assertTrue(west != null && loop != null,
+                "twin-room fixture must produce a room and steam loop before clearCache");
+        h.assertTrue(mgr.totalRoomVisualEmits() > 0 && mgr.totalLoopVisualEmits() > 0,
+                "forceRescan must emit initial room/loop visual snapshots");
+        h.assertTrue(mgr.visualRoomSample(west.roomId) != null && mgr.visualLoopSample(loop.loopId()) != null,
+                "forceRescan must populate latest visual samples");
+        h.assertTrue(mgr.roomVisualEmitCount(west.roomId) > 0 && mgr.loopVisualEmitCount(loop.loopId()) > 0,
+                "forceRescan must increment per-room/per-loop emit counters");
+        String roomId = west.roomId;
+        String loopId = loop.loopId();
+
+        RoomWorldManager.clearCache();
+
+        h.assertTrue(mgr.totalRoomVisualEmits() == 0 && mgr.totalLoopVisualEmits() == 0,
+                "clearCache must reset total visual emit counters on removed managers");
+        h.assertTrue(mgr.roomVisualEmitCount(roomId) == 0 && mgr.loopVisualEmitCount(loopId) == 0,
+                "clearCache must reset per-room/per-loop emit counters on removed managers");
+        h.assertTrue(mgr.visualRoomSample(roomId) == null && mgr.visualLoopSample(loopId) == null,
+                "clearCache must drop cached latest visual samples on removed managers");
+
+        RoomWorldManager fresh = RoomWorldManager.get(level);
+        h.assertTrue(fresh != mgr, "clearCache must discard the cached manager instance");
+        h.assertTrue(fresh.totalRoomVisualEmits() == 0 && fresh.totalLoopVisualEmits() == 0,
+                "fresh manager after clearCache must start with zero visual emit counts");
+        h.assertTrue(fresh.visualRoomSample(roomId) == null && fresh.visualLoopSample(loopId) == null,
+                "fresh manager after clearCache must not expose stale visual samples");
+
+        fresh.savedData().replaceRooms(List.of());
+        fresh.savedData().replaceSteamLoops(List.of());
+        fresh.loadFromSavedData(new SpaceIndustrySavedData());
+        ClientVisualSyncHandler.clearAll();
+        h.succeed();
     }
 
     // ------------------------------------------------------------------

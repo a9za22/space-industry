@@ -33,7 +33,9 @@ import com.spaceindustry.neoforge.world.MaterialClassifier;
 import com.spaceindustry.neoforge.world.NeoForgeWorldView;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -251,6 +253,9 @@ public final class RoomWorldManager {
 
     public static void clearCache() {
         synchronized (INSTANCES) {
+            for (RoomWorldManager manager : INSTANCES.values()) {
+                manager.clearVisualSyncState();
+            }
             INSTANCES.clear();
         }
     }
@@ -990,6 +995,75 @@ public final class RoomWorldManager {
         return totalRoomEmits;
     }
 
+    /**
+     * Builds room snapshots covering {@code chunkPos}, including border-adjacent
+     * chunks, for per-player initial sync. Does not consult the dirty filter and
+     * falls back to a non-mutating sample computation when no cached sample
+     * exists yet (e.g. restored rooms before the first rescan/step).
+     */
+    public List<RoomVisualSyncPayload> roomVisualSnapshotsForChunk(ChunkPos chunkPos) {
+        if (chunkPos == null) {
+            return List.of();
+        }
+        long targetChunk = SteamLoopRuntime.chunkKey(chunkPos.x, chunkPos.z);
+        List<RoomVisualSyncPayload> snapshots = new ArrayList<>();
+        for (RuntimeRoom rr : rooms.values()) {
+            if (rr.roomId == null || rr.anchor == null) {
+                continue;
+            }
+            if (!roomChunks(rr).contains(targetChunk)) {
+                continue;
+            }
+            VisualSyncFilter.RoomSample sample = latestRoomSamples.get(rr.roomId);
+            if (sample == null) {
+                sample = computeRoomSample(rr, false, 0.0);
+            }
+            snapshots.add(buildRoomPayload(rr, sample));
+        }
+        return snapshots;
+    }
+
+    /**
+     * Builds steam-loop snapshots covering {@code chunkPos}, including
+     * border-adjacent chunks, for per-player initial sync. Idle/steady loops
+     * are never skipped.
+     */
+    public List<SteamLoopVisualSyncPayload> loopVisualSnapshotsForChunk(ChunkPos chunkPos) {
+        if (chunkPos == null) {
+            return List.of();
+        }
+        long targetChunk = SteamLoopRuntime.chunkKey(chunkPos.x, chunkPos.z);
+        List<SteamLoopVisualSyncPayload> snapshots = new ArrayList<>();
+        for (SteamLoopRuntime.ActiveLoop loop : steamLoops.loops()) {
+            if (!loopChunks(loop).contains(targetChunk)) {
+                continue;
+            }
+            VisualSyncFilter.LoopSample sample = latestLoopSamples.get(loop.loopId());
+            if (sample == null) {
+                sample = computeLoopSample(loop, false, 0.0);
+            }
+            snapshots.add(buildLoopPayload(loop, sample));
+        }
+        return snapshots;
+    }
+
+    /**
+     * Sends initial room/loop snapshots for {@code chunkPos} to a player who has
+     * just started tracking that chunk. No packets are sent when there are no
+     * matching snapshots.
+     */
+    public void sendVisualSnapshotsForChunk(ServerPlayer player, ChunkPos chunkPos) {
+        if (player == null || chunkPos == null) {
+            return;
+        }
+        for (RoomVisualSyncPayload payload : roomVisualSnapshotsForChunk(chunkPos)) {
+            PacketDistributor.sendToPlayer(player, payload);
+        }
+        for (SteamLoopVisualSyncPayload payload : loopVisualSnapshotsForChunk(chunkPos)) {
+            PacketDistributor.sendToPlayer(player, payload);
+        }
+    }
+
     private void clearVisualSyncState() {
         latestRoomSamples.clear();
         latestLoopSamples.clear();
@@ -1203,28 +1277,42 @@ public final class RoomWorldManager {
     }
 
     private void sendRoomPayload(RoomVisualSyncPayload payload, RuntimeRoom rr) {
-        for (long key : chunksOfVoxels(rr.voxels, rr.anchor)) {
-            sendTrackingChunkPayload(key, payload);
-        }
+        sendPayloadToTrackingPlayers(roomChunks(rr), payload);
     }
 
     private void sendLoopPayload(SteamLoopVisualSyncPayload payload, SteamLoopRuntime.ActiveLoop loop) {
+        sendPayloadToTrackingPlayers(loopChunks(loop), payload);
+    }
+
+    private void sendPayloadToTrackingPlayers(Set<Long> chunkKeys, CustomPacketPayload payload) {
+        if (chunkKeys == null || chunkKeys.isEmpty() || payload == null) {
+            return;
+        }
+        Set<UUID> sentTo = new HashSet<>();
+        for (long key : chunkKeys) {
+            int cx = SteamLoopRuntime.chunkX(key);
+            int cz = SteamLoopRuntime.chunkZ(key);
+            if (!level.getChunkSource().hasChunk(cx, cz)) {
+                continue;
+            }
+            for (ServerPlayer player : level.getChunkSource().chunkMap.getPlayers(new ChunkPos(cx, cz), false)) {
+                if (player != null && sentTo.add(player.getUUID())) {
+                    PacketDistributor.sendToPlayer(player, payload);
+                }
+            }
+        }
+    }
+
+    private static Set<Long> roomChunks(RuntimeRoom rr) {
+        return chunksOfVoxels(rr.voxels, rr.anchor);
+    }
+
+    private static Set<Long> loopChunks(SteamLoopRuntime.ActiveLoop loop) {
         Set<Long> chunks = chunksOfVoxels(loop.portCells(), null);
         if (chunks.isEmpty()) {
             chunks = chunksOfVoxels(loop.chamberCells(), null);
         }
-        for (long key : chunks) {
-            sendTrackingChunkPayload(key, payload);
-        }
-    }
-
-    private void sendTrackingChunkPayload(long chunkKey, net.minecraft.network.protocol.common.custom.CustomPacketPayload payload) {
-        int cx = SteamLoopRuntime.chunkX(chunkKey);
-        int cz = SteamLoopRuntime.chunkZ(chunkKey);
-        if (!level.getChunkSource().hasChunk(cx, cz)) {
-            return;
-        }
-        PacketDistributor.sendToPlayersTrackingChunk(level, new ChunkPos(cx, cz), payload);
+        return chunks;
     }
 
     /**

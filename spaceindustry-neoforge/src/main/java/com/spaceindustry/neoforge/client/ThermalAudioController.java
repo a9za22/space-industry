@@ -43,8 +43,14 @@ public final class ThermalAudioController {
             KEY_DRY_BURN_CRACKLE, SoundEvents.FURNACE_FIRE_CRACKLE,
             KEY_SURGE_STUTTER, SoundEvents.PISTON_EXTEND
     );
-    private static final Map<String, Long> LAST_PLAYED = new HashMap<>();
+    private static final Map<AudioKey, Long> LAST_PLAYED = new HashMap<>();
     private static final double MAX_AUDIO_DISTANCE_SQ = 32.0 * 32.0;
+    private static final int MAX_TRACKED_AUDIO_KEYS = 256;
+    private static final long AUDIO_PRUNE_INTERVAL_TICKS = 200L;
+    private static final long AUDIO_STALE_TICKS = 600L;
+
+    private record AudioKey(ResourceKey<Level> dimension, String key, long pos) {
+    }
 
     private ThermalAudioController() {
     }
@@ -58,12 +64,26 @@ public final class ThermalAudioController {
         return SOUND_REGISTRY;
     }
 
+    public static void clearAll() {
+        LAST_PLAYED.clear();
+    }
+
+    public static void clearDimension(ResourceKey<Level> dimension) {
+        if (dimension == null) {
+            return;
+        }
+        LAST_PLAYED.keySet().removeIf(key -> dimension.equals(key.dimension()));
+    }
+
     public static void tick(ClientLevel level, LocalPlayer player) {
         if (level == null || player == null) {
             return;
         }
         ResourceKey<Level> dim = level.dimension();
         long gameTime = level.getGameTime();
+        if ((gameTime % AUDIO_PRUNE_INTERVAL_TICKS) == 0L || LAST_PLAYED.size() > MAX_TRACKED_AUDIO_KEYS) {
+            pruneStaleEntries(dim, gameTime);
+        }
         for (ClientVisualSyncHandler.LoopSnapshot loop : ClientVisualSyncHandler.loops(dim)) {
             if (loop.frozen()) {
                 continue;
@@ -133,12 +153,22 @@ public final class ThermalAudioController {
         if (player.distanceToSqr(x, y, z) > MAX_AUDIO_DISTANCE_SQ) {
             return;
         }
-        String throttleKey = key + "@" + pos.asLong();
-        Long last = LAST_PLAYED.get(throttleKey);
-        if (last != null && gameTime - last < minIntervalTicks) {
+        AudioKey audioKey = new AudioKey(level.dimension(), key, pos.asLong());
+        Long last = LAST_PLAYED.get(audioKey);
+        if (last != null && gameTime >= last && gameTime - last < minIntervalTicks) {
             return;
         }
-        LAST_PLAYED.put(throttleKey, gameTime);
+        LAST_PLAYED.put(audioKey, gameTime);
         level.playLocalSound(x, y, z, soundFor(key), SoundSource.BLOCKS, volume, pitch, false);
+    }
+
+    private static void pruneStaleEntries(ResourceKey<Level> dimension, long gameTime) {
+        LAST_PLAYED.entrySet().removeIf(entry -> {
+            AudioKey key = entry.getKey();
+            long last = entry.getValue();
+            return !key.dimension().equals(dimension)
+                    || gameTime < last
+                    || gameTime - last > AUDIO_STALE_TICKS;
+        });
     }
 }

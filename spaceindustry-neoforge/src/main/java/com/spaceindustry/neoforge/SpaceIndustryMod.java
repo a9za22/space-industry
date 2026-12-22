@@ -34,6 +34,7 @@ public final class SpaceIndustryMod {
         NeoForge.EVENT_BUS.addListener(RoomEventHandlers::onNeighborNotify);
         NeoForge.EVENT_BUS.addListener(RoomEventHandlers::onChunkLoad);
         NeoForge.EVENT_BUS.addListener(RoomEventHandlers::onChunkUnload);
+        NeoForge.EVENT_BUS.addListener(RoomEventHandlers::onChunkWatchSent);
     }
 
     private static void registerCapabilities(RegisterCapabilitiesEvent event) {

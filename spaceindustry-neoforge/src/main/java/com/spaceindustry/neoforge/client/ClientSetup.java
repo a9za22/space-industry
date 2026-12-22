@@ -1,18 +1,24 @@
 package com.spaceindustry.neoforge.client;
 
 import com.spaceindustry.neoforge.SpaceIndustryMod;
+import com.spaceindustry.neoforge.network.ClientVisualSyncHandler;
 import com.spaceindustry.neoforge.registry.ModBlockEntities;
 import com.spaceindustry.neoforge.registry.ModBlocks;
 import dev.engine_room.flywheel.lib.visualization.SimpleBlockEntityVisualizer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.Level;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
 import net.neoforged.neoforge.common.NeoForge;
+
+import java.lang.ref.WeakReference;
 
 /**
  * Dedicated client-only bootstrap. Loaded strictly on the physical client via
@@ -23,6 +29,9 @@ import net.neoforged.neoforge.common.NeoForge;
  */
 @EventBusSubscriber(modid = SpaceIndustryMod.MOD_ID, value = Dist.CLIENT)
 public final class ClientSetup {
+    private static WeakReference<Level> lastClientLevel = new WeakReference<>(null);
+    private static ResourceKey<Level> lastClientDimension;
+
     private ClientSetup() {
     }
 
@@ -42,6 +51,7 @@ public final class ClientSetup {
                     .skipVanillaRender(be -> true)
                     .apply();
             NeoForge.EVENT_BUS.addListener(ClientSetup::onClientTick);
+            NeoForge.EVENT_BUS.addListener(ClientSetup::onClientLoggingOut);
         });
     }
 
@@ -56,10 +66,45 @@ public final class ClientSetup {
     private static void onClientTick(ClientTickEvent.Post event) {
         Minecraft minecraft = Minecraft.getInstance();
         ClientLevel level = minecraft.level;
-        if (level == null || minecraft.player == null || minecraft.isPaused()) {
+        if (level == null) {
+            if (lastClientLevel.get() != null || lastClientDimension != null) {
+                clearAllClientSyncState();
+            }
+            return;
+        }
+        ResourceKey<Level> dimension = level.dimension();
+        Level trackedLevel = lastClientLevel.get();
+        ResourceKey<Level> trackedDimension = lastClientDimension;
+        if (trackedLevel != level) {
+            // Initial join, world switch, or dimension change (ClientLevel is
+            // replaced on dimension switch): drop all cached snapshots/audio
+            // state from the previous level before polling tick drivers.
+            clearAllClientSyncState();
+            lastClientLevel = new WeakReference<>(level);
+            lastClientDimension = dimension;
+        } else if (!dimension.equals(trackedDimension)) {
+            // Defensive: same ClientLevel instance with a changed dimension key.
+            if (trackedDimension != null) {
+                ClientVisualSyncHandler.clearDimension(trackedDimension);
+                ThermalAudioController.clearDimension(trackedDimension);
+            }
+            lastClientDimension = dimension;
+        }
+        if (minecraft.player == null || minecraft.isPaused()) {
             return;
         }
         ThermalParticleEmitter.tick(level, minecraft.player);
         ThermalAudioController.tick(level, minecraft.player);
+    }
+
+    private static void onClientLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+        clearAllClientSyncState();
+    }
+
+    private static void clearAllClientSyncState() {
+        ClientVisualSyncHandler.clearAll();
+        ThermalAudioController.clearAll();
+        lastClientLevel = new WeakReference<>(null);
+        lastClientDimension = null;
     }
 }
