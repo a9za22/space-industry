@@ -28,6 +28,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class T16FluidRaceAndSplitTest {
@@ -518,6 +519,44 @@ class T16FluidRaceAndSplitTest {
                 "max substep residual " + ledger.maxSubstepResidual());
         assertTrue(Math.abs(ledger.cumulativeResidual()) < 1e-9,
                 "cumulative residual " + ledger.cumulativeResidual());
+    }
+
+    @Test
+    void mergeRejectsDuplicatePartLoopIds() {
+        SteamTopologyReconciler reconciler = new SteamTopologyReconciler();
+        SteamLoopState first = new SteamLoopState(
+                "duplicate-loop", 3L, 0L,
+                1.0, 0.5, 0.0, 0.0, 0.0, 0.0, 4.0, 4.0, 0.0);
+        SteamLoopState second = new SteamLoopState(
+                "duplicate-loop", 3L, 0L,
+                1.0, 0.5, 0.0, 0.0, 0.0, 0.0, 4.0, 4.0, 0.0);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> reconciler.merge("merged", 9L, List.of(first, second), 8.0, 8.0),
+                "duplicate part loopId must be rejected");
+    }
+
+    @Test
+    void mergeRejectsMismatchedPartGenerationsAndKeepsCallerGeneration() {
+        SteamTopologyReconciler reconciler = new SteamTopologyReconciler();
+        SteamLoopState gen3 = new SteamLoopState(
+                "part-gen3", 3L, 0L,
+                1.0, 0.5, 0.0, 0.0, 0.0, 0.0, 4.0, 4.0, 0.0);
+        SteamLoopState gen4 = new SteamLoopState(
+                "part-gen4", 4L, 0L,
+                1.0, 0.5, 0.0, 0.0, 0.0, 0.0, 4.0, 4.0, 0.0);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> reconciler.merge("merged", 9L, List.of(gen3, gen4), 8.0, 8.0),
+                "mismatched part generations must be rejected");
+
+        SteamLoopState sibling = new SteamLoopState(
+                "part-gen3-b", 3L, 0L,
+                2.0, 1.5, 0.0, 0.0, 0.0, 0.0, 4.0, 4.0, 0.0);
+        SteamLoopState merged = reconciler.merge("merged", 9L, List.of(gen3, sibling), 8.0, 8.0);
+        assertEquals(9L, merged.generation(), "merge must keep the caller-supplied newGeneration");
+        assertEquals(3.0, merged.waterMassKg(), 1e-12);
+        assertEquals(2.0, merged.condensateMassKg(), 1e-12);
     }
 
     private static ChamberPartition partition(String id, long generation, double highVol, double lowVol,

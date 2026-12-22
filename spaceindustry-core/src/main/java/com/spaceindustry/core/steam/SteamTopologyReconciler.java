@@ -241,11 +241,19 @@ public final class SteamTopologyReconciler {
         requireNonNegativeFinite(newHighVol, "newHighVol");
         requireNonNegativeFinite(newLowVol, "newLowVol");
         Set<String> loopIds = new HashSet<>();
+        Long expectedGeneration = null;
         for (int i = 0; i < parts.size(); i++) {
             SteamLoopState part = Objects.requireNonNull(parts.get(i), "part");
             validateLoopState(part, "part[" + i + "]");
             if (!loopIds.add(part.loopId())) {
                 throw new IllegalArgumentException("duplicate part loopId " + part.loopId());
+            }
+            if (expectedGeneration == null) {
+                expectedGeneration = part.generation();
+            } else if (part.generation() != expectedGeneration) {
+                throw new IllegalArgumentException(
+                        "mismatched part generation: expected " + expectedGeneration
+                                + " but part " + part.loopId() + " has " + part.generation());
             }
         }
         double water = sumParts(parts, SteamLoopState::waterMassKg);

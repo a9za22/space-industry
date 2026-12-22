@@ -15,6 +15,7 @@ import net.minecraft.world.Container;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.FarmBlock;
 import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -75,10 +76,7 @@ public final class NeoForgeWorldView implements WorldView {
             return CellKind.INTERIOR_AIR;
         }
         Block block = state.getBlock();
-        if (block == ModBlocks.BURNER_CORE.get()
-                || block == ModBlocks.SMELTING_BENCH.get()
-                || block == ModBlocks.BIOMASS_DRYER.get()
-                || block == ModBlocks.CROP_BED.get()) {
+        if (block instanceof FarmBlock) {
             return CellKind.INTERIOR_DEVICE_OR_STORAGE;
         }
         if (block == ModBlocks.HEAT_GRILLE.get()) {
@@ -210,17 +208,10 @@ public final class NeoForgeWorldView implements WorldView {
             return DeviceRole.NONE;
         }
         Block block = state.getBlock();
-        if (block == ModBlocks.BURNER_CORE.get()) {
-            return DeviceRole.BURNER;
-        }
-        if (block == ModBlocks.SMELTING_BENCH.get()) {
-            return DeviceRole.SMELTER;
-        }
-        if (block == ModBlocks.BIOMASS_DRYER.get()) {
-            return DeviceRole.DRYER;
-        }
-        if (block == ModBlocks.CROP_BED.get()) {
-            return DeviceRole.CROP_BED;
+        if (block instanceof FarmBlock) {
+            // Legitimate v0.5 greenhouse surface (legacy crop_bed retired);
+            // Task 11 adds the full vanilla FarmlandBlock + CropBlock semantics.
+            return DeviceRole.FARMLAND_CROP;
         }
         if (block instanceof HopperBlock) {
             return DeviceRole.HOPPER;

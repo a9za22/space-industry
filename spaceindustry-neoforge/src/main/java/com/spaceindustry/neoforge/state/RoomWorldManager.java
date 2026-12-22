@@ -1,29 +1,36 @@
 package com.spaceindustry.neoforge.state;
 
+import com.mojang.logging.LogUtils;
 import com.spaceindustry.core.config.SimParams;
 import com.spaceindustry.core.spatial.ClearanceResult;
+import com.spaceindustry.core.spatial.DuctScanResult;
+import com.spaceindustry.core.spatial.DuctScanner;
 import com.spaceindustry.core.spatial.RoomReconciler;
 import com.spaceindustry.core.spatial.RoomScanner;
 import com.spaceindustry.core.spatial.RoomStatus;
 import com.spaceindustry.core.spatial.ScannedRoom;
 import com.spaceindustry.core.spatial.SkylightResult;
+import com.spaceindustry.core.steam.ComponentThermalSteamSolver;
+import com.spaceindustry.core.steam.ComponentThermalSteamSolver.ComponentInput;
+import com.spaceindustry.core.steam.SolverStepResult;
+import com.spaceindustry.core.steam.SteamBranchSpec;
+import com.spaceindustry.core.steam.SteamLoopState;
 import com.spaceindustry.core.thermal.ThermalEdge;
-import com.spaceindustry.core.thermal.ThermalNetworkSolver;
+import com.spaceindustry.core.world.CellKind;
+import com.spaceindustry.core.world.Direction6;
 import com.spaceindustry.core.world.VoxelPos;
-import com.spaceindustry.neoforge.world.NeoForgeWorldView;
-import com.spaceindustry.neoforge.block.MachineBlock;
-import com.spaceindustry.neoforge.block.MachineBlockEntity;
 import com.spaceindustry.neoforge.block.HeatGrilleBlock;
+import com.spaceindustry.neoforge.world.NeoForgeWorldView;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.state.BlockState;
+import org.slf4j.Logger;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -35,29 +42,49 @@ import java.util.UUID;
 import java.util.WeakHashMap;
 
 /**
- * Authoritative server-side room manager per {@link ServerLevel}.
- * Handles dirty-flag coalescing (<=20 ticks), chunk unload suspension, breach/reseal conservation,
- * reload verification, fixed 4-substep/s implicit heat transfer, and heat-flow particle hints.
+ * Authoritative server-side room & steam-loop manager per {@link ServerLevel}.
+ *
+ * <p>Separates durable authoritative topology edges
+ * ({@link ThermalEdge.DirectGrille}, {@link ThermalEdge.DuctLink},
+ * {@link ThermalEdge.OpenSharedDoor}) from transient {@link #observedFlows()}.
+ * Required chunks of a room or steam loop freeze only the affected entity when
+ * they unload (preserving M/U, no offline catch-up); unknown boundaries retain
+ * old linkage rather than treating a pipe as broken. Chunk loads only enqueue a
+ * rescan that runs once all required chunks are FULL and block entities are
+ * ready. Every 5 ticks the coupled
+ * {@link ComponentThermalSteamSolver} evolves rooms and active steam loops.</p>
  */
 public final class RoomWorldManager {
     private static final Map<ServerLevel, RoomWorldManager> INSTANCES = new WeakHashMap<>();
+    private static final Logger LOGGER = LogUtils.getLogger();
 
     private final ServerLevel level;
     private final SimParams params = SimParams.defaults();
     private final RoomScanner scanner = new RoomScanner(params);
     private final RoomReconciler reconciler = new RoomReconciler(params);
-    private final ThermalNetworkSolver solver = new ThermalNetworkSolver(params);
+    private final DuctScanner ductScanner = new DuctScanner(params);
+    private final ComponentThermalSteamSolver componentSolver = new ComponentThermalSteamSolver(params);
+    private final SteamLoopTopologyScanner topologyScanner = new SteamLoopTopologyScanner();
     private final SpaceIndustrySavedData savedData;
+    private final SteamLoopRuntime steamLoops;
 
     private final Map<String, RuntimeRoom> rooms = new LinkedHashMap<>();
     private final Map<VoxelPos, String> voxelToRoomId = new HashMap<>();
-    private final List<GrilleFlow> lastGrilleFlows = new ArrayList<>();
+
+    private final List<String> topologyRoomOrder = new ArrayList<>();
+    private final List<RuntimeRoom> topologyRooms = new ArrayList<>();
+    private final List<EdgeRecord> edgeRecords = new ArrayList<>();
+    private final List<ThermalEdge> authoritativeEdges = new ArrayList<>();
+    private final List<GrilleFlow> observedFlows = new ArrayList<>();
+
     private final Set<VoxelPos> dirtySeeds = new LinkedHashSet<>();
     private final Set<UUID> heatViewPlayers = new HashSet<>();
+    private final Set<Long> pendingRescanChunks = new LinkedHashSet<>();
 
     private int rescanCooldownTicks = -1;
     private long tickCounter;
     private double maxSubstepResidualPerSec;
+    private double maxMassResidualKg;
 
     public record GrilleFlow(VoxelPos pos, String roomAId, String roomBId, double opening, double powerAToB) {
     }
@@ -73,7 +100,6 @@ public final class RoomWorldManager {
         public double prevTempC;
         public boolean frozen;
         public boolean needsReloadVerification;
-        private final List<VoxelPos> machines = new ArrayList<>();
         private final Set<ChunkPos> requiredChunks = new HashSet<>();
 
         RuntimeRoom(String roomId, RoomStatus status, VoxelPos anchor, ScannedRoom scan, Set<VoxelPos> voxels,
@@ -117,12 +143,55 @@ public final class RoomWorldManager {
         }
     }
 
+    private enum EdgeKind {
+        DIRECT_GRILLE,
+        OPEN_SHARED_DOOR,
+        DUCT_LINK
+    }
+
+    /**
+     * Durable topology edge record addressed by stable room IDs. Indices are
+     * derived only when materializing the public {@link #authoritativeEdges()}
+     * list against the stable topology room order.
+     */
+    private record EdgeRecord(
+            EdgeKind kind,
+            String roomAId,
+            String roomBId,
+            VoxelPos pos,
+            double openingA,
+            double openingB,
+            int doorCount,
+            int ductLength,
+            double totalShellConductanceK,
+            boolean valid,
+            Set<Long> requiredChunks
+    ) {
+        EdgeRecord {
+            requiredChunks = requiredChunks == null ? Set.of() : Set.copyOf(requiredChunks);
+        }
+
+        String key() {
+            return kind.name() + '|' + roomAId + '|' + roomBId + '|' + (pos == null ? 0L : pos.asLong());
+        }
+
+        ThermalEdge toThermalEdge(int idxA, int idxB) {
+            return switch (kind) {
+                case DIRECT_GRILLE -> new ThermalEdge.DirectGrille(idxA, idxB, openingA);
+                case OPEN_SHARED_DOOR -> new ThermalEdge.OpenSharedDoor(idxA, idxB, doorCount);
+                case DUCT_LINK -> new ThermalEdge.DuctLink(
+                        idxA, idxB, ductLength, openingA, openingB, totalShellConductanceK, valid);
+            };
+        }
+    }
+
     private RoomWorldManager(ServerLevel level) {
         this.level = level;
         this.savedData = level.getDataStorage().computeIfAbsent(
                 SpaceIndustrySavedData.FACTORY,
                 SpaceIndustrySavedData.DATA_NAME
         );
+        this.steamLoops = new SteamLoopRuntime(level, params, savedData);
         loadFromSavedData(this.savedData);
     }
 
@@ -146,8 +215,28 @@ public final class RoomWorldManager {
         return savedData;
     }
 
+    public SteamLoopRuntime steamLoops() {
+        return steamLoops;
+    }
+
+    public Map<Long, Set<String>> chunkToLoops() {
+        return steamLoops.chunkToLoops();
+    }
+
+    public Map<VoxelPos, String> portToLoop() {
+        return steamLoops.portToLoop();
+    }
+
+    public SteamLoopRuntime.ActiveLoop steamLoopAt(BlockPos pos) {
+        return pos == null ? null : steamLoops.loopAt(NeoForgeWorldView.toVoxelPos(pos));
+    }
+
     public double maxSubstepResidualPerSec() {
         return maxSubstepResidualPerSec;
+    }
+
+    public double maxMassResidualKg() {
+        return maxMassResidualKg;
     }
 
     public Collection<RuntimeRoom> allRooms() {
@@ -159,9 +248,21 @@ public final class RoomWorldManager {
         return id == null ? null : rooms.get(id);
     }
 
+    public List<ThermalEdge> authoritativeEdges() {
+        return Collections.unmodifiableList(authoritativeEdges);
+    }
+
+    public List<GrilleFlow> observedFlows() {
+        return Collections.unmodifiableList(observedFlows);
+    }
+
+    public Set<Long> pendingRescanChunks() {
+        return Set.copyOf(pendingRescanChunks);
+    }
+
     public GrilleFlow grilleFlowAt(BlockPos pos) {
         VoxelPos vp = NeoForgeWorldView.toVoxelPos(pos);
-        for (GrilleFlow gf : lastGrilleFlows) {
+        for (GrilleFlow gf : observedFlows) {
             if (gf.pos().equals(vp)) {
                 return gf;
             }
@@ -172,6 +273,15 @@ public final class RoomWorldManager {
     public void loadFromSavedData(SpaceIndustrySavedData data) {
         rooms.clear();
         voxelToRoomId.clear();
+        edgeRecords.clear();
+        authoritativeEdges.clear();
+        observedFlows.clear();
+        topologyRooms.clear();
+        topologyRoomOrder.clear();
+        dirtySeeds.clear();
+        pendingRescanChunks.clear();
+        rescanCooldownTicks = -1;
+
         for (SpaceIndustrySavedData.PersistedRoom pr : data.rooms()) {
             ScannedRoom placeholder = ScannedRoom.simple(pr.status(), pr.voxels(), 0, 0, pr.exposedConductance());
             RuntimeRoom rr = new RuntimeRoom(pr.roomId(), pr.status(), pr.anchor(), placeholder,
@@ -182,6 +292,8 @@ public final class RoomWorldManager {
                 voxelToRoomId.put(v, rr.roomId);
             }
         }
+        steamLoops.restoreFromPersisted(data.steamLoops());
+        rebuildTopologyRooms();
     }
 
     public void injectHeat(BlockPos roomPos, double heatU) {
@@ -207,14 +319,18 @@ public final class RoomWorldManager {
         VoxelPos vp = NeoForgeWorldView.toVoxelPos(pos);
         boolean affected = false;
         for (RuntimeRoom rr : rooms.values()) {
-            if (touchesRoomShell(rr, vp) || rr.scan.bedSkylights().keySet().stream()
-                    .anyMatch(b -> b.x() == vp.x() && b.z() == vp.z() && b.y() < vp.y())) {
+            if (touchesRoomShell(rr, vp)
+                    || rr.scan.bedSkylights().keySet().stream()
+                            .anyMatch(b -> b.x() == vp.x() && b.z() == vp.z() && b.y() < vp.y())
+                    || rr.scan.farmlandSkylights().keySet().stream()
+                            .anyMatch(b -> b.x() == vp.x() && b.z() == vp.z() && b.y() < vp.y())) {
                 rr.frozen = true;
                 dirtySeeds.add(rr.anchor);
                 affected = true;
             }
         }
-        if (affected) {
+        boolean loopAffected = steamLoops.freezeLoopsTouching(vp);
+        if (affected || loopAffected) {
             rescanCooldownTicks = 20;
         }
     }
@@ -230,28 +346,62 @@ public final class RoomWorldManager {
         forceRescan(List.of());
     }
 
+    /**
+     * Freezes only rooms and loops whose required chunk set contains the
+     * unloaded chunk. Loop M/U is preserved untouched (no offline catch-up);
+     * duplicate unload events are idempotent.
+     */
     public void onChunkUnload(int chunkX, int chunkZ) {
+        steamLoops.onChunkUnload(chunkX, chunkZ);
         for (RuntimeRoom rr : rooms.values()) {
             if (touchesChunk(rr, chunkX, chunkZ)) {
                 rr.status = RoomStatus.PENDING_UNLOADED;
                 rr.frozen = true;
+                rr.needsReloadVerification = true;
             }
         }
         persistToSavedData();
     }
 
+    /**
+     * Chunk load only enqueues a rescan. Rooms and loops stay frozen and M/U
+     * untouched until all required chunks are FULL and BEs are ready, at which
+     * point {@link #tick()} executes the rescan. Duplicate load events coalesce
+     * in one pending-rescan set entry.
+     */
     public void onChunkLoad(int chunkX, int chunkZ) {
+        long key = SteamLoopRuntime.chunkKey(chunkX, chunkZ);
+        steamLoops.onChunkLoad(chunkX, chunkZ);
+        boolean relevant = false;
         for (RuntimeRoom rr : rooms.values()) {
-            if ((rr.status == RoomStatus.PENDING_UNLOADED || rr.needsReloadVerification)
-                    && touchesChunk(rr, chunkX, chunkZ)) {
+            if (touchesChunk(rr, chunkX, chunkZ)
+                    && (rr.status == RoomStatus.PENDING_UNLOADED || rr.needsReloadVerification || rr.frozen)) {
                 dirtySeeds.add(rr.anchor);
-                rescanCooldownTicks = 10;
+                relevant = true;
             }
+        }
+        for (SteamLoopRuntime.ActiveLoop loop : steamLoops.loops()) {
+            if (loop.requiredChunks().contains(key)) {
+                relevant = true;
+                break;
+            }
+        }
+        for (EdgeRecord edge : edgeRecords) {
+            if (edge.requiredChunks.contains(key)) {
+                relevant = true;
+                break;
+            }
+        }
+        if (relevant) {
+            pendingRescanChunks.add(key);
         }
     }
 
     public void tick() {
         tickCounter++;
+        if (!pendingRescanChunks.isEmpty() && canExecutePendingRescan()) {
+            forceRescan(List.of());
+        }
         if (rescanCooldownTicks >= 0) {
             if (rescanCooldownTicks == 0) {
                 forceRescan(List.of());
@@ -260,7 +410,7 @@ public final class RoomWorldManager {
                 rescanCooldownTicks--;
             }
         }
-        // Check reload-pending rooms whose chunks are all loaded
+        // Check reload-pending rooms/loops whose chunks are all loaded and ready
         if (tickCounter % 20 == 0) {
             boolean anyReady = false;
             for (RuntimeRoom rr : rooms.values()) {
@@ -269,7 +419,14 @@ public final class RoomWorldManager {
                     anyReady = true;
                 }
             }
-            if (anyReady) {
+            boolean anyLoopReady = false;
+            for (SteamLoopRuntime.ActiveLoop loop : steamLoops.loops()) {
+                if (loop.needsReloadVerification() && steamLoops.isReady(loop)) {
+                    anyLoopReady = true;
+                    break;
+                }
+            }
+            if (anyReady || anyLoopReady) {
                 forceRescan(List.of());
             }
         }
@@ -278,13 +435,33 @@ public final class RoomWorldManager {
         if (tickCounter % 5 == 0) {
             stepThermalNetwork(params.substepSeconds());
         }
-        if (tickCounter % 10 == 0 && !heatViewPlayers.isEmpty()) {
-            spawnHeatParticles();
+    }
+
+    private boolean canExecutePendingRescan() {
+        for (Long key : pendingRescanChunks) {
+            if (!steamLoops.isChunkFull(SteamLoopRuntime.chunkX(key), SteamLoopRuntime.chunkZ(key))) {
+                return false;
+            }
         }
+        for (RuntimeRoom rr : rooms.values()) {
+            if (touchesAnyRoomChunk(rr.requiredChunks, pendingRescanChunks) && !allChunksLoaded(rr)) {
+                return false;
+            }
+        }
+        for (SteamLoopRuntime.ActiveLoop loop : steamLoops.loops()) {
+            if (touchesAnyLoopChunk(loop.requiredChunks(), pendingRescanChunks)
+                    && !steamLoops.isReady(loop)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public RoomScanner.ScanNetworkResult forceRescan(Collection<BlockPos> extraSeeds) {
         rescanCooldownTicks = -1;
+        pendingRescanChunks.clear();
+        steamLoops.refreshFrozenForUnavailableDependencies();
+
         // A scan of an unloaded seed has no voxels. Never reconcile that against a saved factory.
         Set<RuntimeRoom> suspended = new LinkedHashSet<>();
         Set<VoxelPos> seeds = new LinkedHashSet<>(dirtySeeds);
@@ -297,7 +474,6 @@ public final class RoomWorldManager {
                 suspended.add(rr);
             } else if (rr.anchor != null) {
                 seeds.add(rr.anchor);
-                seeds.addAll(rr.machines);
             }
         }
         for (BlockPos bp : extraSeeds) {
@@ -307,6 +483,8 @@ public final class RoomWorldManager {
         seeds.removeIf(seed -> !level.isLoaded(NeoForgeWorldView.toBlockPos(seed)));
 
         NeoForgeWorldView view = new NeoForgeWorldView(level);
+        // F-6: authoritative physics always uses the multi-seed network scan,
+        // never the single-seed scanRoom helper (only previewReadOnly uses it).
         RoomScanner.ScanNetworkResult network = scanner.scanNetwork(view, seeds);
 
         List<RoomReconciler.RoomHeatState> oldStates = new ArrayList<>();
@@ -319,75 +497,208 @@ public final class RoomWorldManager {
         savedData.addConstructionHeat(rec.constructionHeatRemoved());
         savedData.addBreachHeat(rec.breachHeatReleased());
 
+        List<String> scannedRoomIds = new ArrayList<>(network.rooms().size());
+        Set<String> rescannedIds = new LinkedHashSet<>();
+        Map<VoxelPos, String> scannedVoxelToRoom = new HashMap<>();
         rooms.clear();
         voxelToRoomId.clear();
         for (int i = 0; i < network.rooms().size(); i++) {
             ScannedRoom scan = network.rooms().get(i);
-            if (scan.voxels().isEmpty()) continue;
-            RoomReconciler.RoomHeatState hs = rec.rooms().get(i);
-            List<VoxelPos> machines = new ArrayList<>();
-            if (scan.status() == RoomStatus.CLOSED) {
-                machines.addAll(scan.burnerPositions());
-                machines.addAll(scan.dryerPositions());
-                machines.addAll(scan.smelterClearances().keySet());
-                machines.addAll(scan.bedSkylights().keySet());
-            } else {
-                // Non-closed scans omit device metadata. Lit fuel still drains on confirmed breaches.
-                for (VoxelPos voxel : scan.voxels()) {
-                    BlockPos pos = NeoForgeWorldView.toBlockPos(voxel);
-                    if (level.isLoaded(pos) && level.getBlockState(pos).getBlock() instanceof MachineBlock) {
-                        machines.add(voxel);
-                    }
-                }
+            if (scan.voxels().isEmpty()) {
+                scannedRoomIds.add(null);
+                continue;
             }
-            VoxelPos anchor = machines.isEmpty() ? scan.minCoord() : machines.getFirst();
+            RoomReconciler.RoomHeatState hs = rec.rooms().get(i);
+            scannedRoomIds.add(hs.roomId());
+            rescannedIds.add(hs.roomId());
+            VoxelPos anchor = scan.minCoord();
             RuntimeRoom rr = new RuntimeRoom(hs.roomId(), scan.status(), anchor, scan, scan.voxels(),
                     hs.storedHeatU(), false, params);
-            rr.machines.addAll(machines);
             rr.frozen = scan.status() == RoomStatus.PENDING_UNLOADED;
             rooms.put(rr.roomId, rr);
             for (VoxelPos v : rr.voxels) {
                 voxelToRoomId.put(v, rr.roomId);
+                scannedVoxelToRoom.put(v, rr.roomId);
             }
         }
-
         for (RuntimeRoom rr : suspended) {
             rooms.put(rr.roomId, rr);
             for (VoxelPos v : rr.voxels) voxelToRoomId.put(v, rr.roomId);
         }
 
-        // Rebuild grille link metadata (flow power filled on next thermal step)
-        lastGrilleFlows.clear();
-        for (RoomScanner.GrilleLink gl : network.directGrilles()) {
-            String idA = rec.rooms().get(gl.roomA()).roomId();
-            String idB = rec.rooms().get(gl.roomB()).roomId();
-            lastGrilleFlows.add(new GrilleFlow(gl.grillePos(), idA, idB, gl.opening(), 0.0));
-        }
+        rebuildEdgeRecords(network, scannedRoomIds, rescannedIds, scannedVoxelToRoom, view);
+        rebuildTopologyRooms();
 
+        // Reconcile steam loop topology from scanned v0.5 component roles and
+        // authoritative room links. Unknown-loop boundaries are preserved frozen
+        // inside SteamLoopRuntime.applyTopology.
+        List<SteamLoopTopologyScanner.RoomLink> roomLinks = new ArrayList<>();
+        Map<String, Integer> scanIdToIndex = new HashMap<>();
+        for (int i = 0; i < scannedRoomIds.size(); i++) {
+            String roomId = scannedRoomIds.get(i);
+            if (roomId != null) {
+                scanIdToIndex.put(roomId, i);
+            }
+        }
+        for (EdgeRecord edge : edgeRecords) {
+            Integer ia = scanIdToIndex.get(edge.roomAId);
+            Integer ib = scanIdToIndex.get(edge.roomBId);
+            if (ia != null && ib != null && !ia.equals(ib)) {
+                roomLinks.add(new SteamLoopTopologyScanner.RoomLink(ia, ib));
+            }
+        }
+        List<SteamLoopTopologyScanner.LoopDescriptor> descriptors =
+                topologyScanner.scan(params, network, scannedRoomIds, roomLinks);
+        steamLoops.applyTopology(descriptors);
+
+        observedFlows.clear();
         persistToSavedData();
         return network;
     }
 
-    public ScannedRoom previewReadOnly(BlockPos pos) {
-        NeoForgeWorldView view = new NeoForgeWorldView(level);
-        return scanner.scanRoom(view, NeoForgeWorldView.toVoxelPos(pos));
+    private void rebuildEdgeRecords(
+            RoomScanner.ScanNetworkResult network,
+            List<String> scannedRoomIds,
+            Set<String> rescannedIds,
+            Map<VoxelPos, String> scannedVoxelToRoom,
+            NeoForgeWorldView view
+    ) {
+        Map<String, EdgeRecord> next = new LinkedHashMap<>();
+        // Retain old edges whose endpoint was not rescanned (suspended/unknown boundary).
+        for (EdgeRecord old : edgeRecords) {
+            boolean aScanned = rescannedIds.contains(old.roomAId);
+            boolean bScanned = rescannedIds.contains(old.roomBId);
+            boolean unknownChunkBoundary = !(aScanned && bScanned) || anyChunkUnavailable(old.requiredChunks);
+            if (unknownChunkBoundary
+                    && rooms.containsKey(old.roomAId) && rooms.containsKey(old.roomBId)) {
+                next.putIfAbsent(old.key(), old);
+            }
+        }
+        // Direct grilles between two scanned CLOSED rooms.
+        for (RoomScanner.GrilleLink gl : network.directGrilles()) {
+            String idA = scannedRoomIds.get(gl.roomA());
+            String idB = scannedRoomIds.get(gl.roomB());
+            if (idA == null || idB == null || idA.equals(idB)) {
+                continue;
+            }
+            EdgeRecord edge = new EdgeRecord(
+                    EdgeKind.DIRECT_GRILLE, idA, idB, gl.grillePos(),
+                    gl.opening(), 0.0, 0, 0, 0.0, true, Set.of());
+            next.put(edge.key(), edge);
+        }
+        // Open shared doors between two scanned CLOSED rooms.
+        for (RoomScanner.SharedDoorLink dl : network.openSharedDoors()) {
+            String idA = scannedRoomIds.get(dl.roomA());
+            String idB = scannedRoomIds.get(dl.roomB());
+            if (idA == null || idB == null || idA.equals(idB)) {
+                continue;
+            }
+            EdgeRecord edge = new EdgeRecord(
+                    EdgeKind.OPEN_SHARED_DOOR, idA, idB, dl.doorLowerPos(),
+                    0.0, 0.0, dl.doorCount(), 0, 0.0, true, Set.of());
+            next.put(edge.key(), edge);
+        }
+        // Duct links: scan outward from every boundary grille adjacent to a duct.
+        Set<VoxelPos> visitedGrilles = new HashSet<>();
+        for (int i = 0; i < network.rooms().size(); i++) {
+            ScannedRoom scan = network.rooms().get(i);
+            if (scan.status() != RoomStatus.CLOSED) {
+                continue;
+            }
+            for (VoxelPos voxel : scan.voxels()) {
+                for (Direction6 dir : Direction6.values()) {
+                    VoxelPos neighbour = voxel.offset(dir);
+                    if (scan.voxels().contains(neighbour)) {
+                        continue;
+                    }
+                    if (!view.isPosLoaded(neighbour) || view.getCellKind(neighbour) != CellKind.GRILLE) {
+                        continue;
+                    }
+                    if (!visitedGrilles.add(neighbour)) {
+                        continue;
+                    }
+                    DuctScanResult duct = ductScanner.scanFromGrille(
+                            view, neighbour, scannedVoxelToRoom::get);
+                    if (!duct.valid()) {
+                        continue;
+                    }
+                    String idA = duct.roomAId();
+                    String idB = duct.roomBId();
+                    if (idA == null || idB == null || idA.equals(idB)) {
+                        continue;
+                    }
+                    if (idA.compareTo(idB) > 0) {
+                        String tmp = idA;
+                        idA = idB;
+                        idB = tmp;
+                    }
+                    double opening1 = view.getGrilleOpening(duct.grilleA());
+                    double opening2 = view.getGrilleOpening(duct.grilleB());
+                    double openingMin = Math.min(opening1, opening2);
+                    double openingMax = Math.max(opening1, opening2);
+                    VoxelPos canonicalPos = duct.grilleA().compareTo(duct.grilleB()) <= 0
+                            ? duct.grilleA() : duct.grilleB();
+                    Set<VoxelPos> ductCells = new HashSet<>(duct.ductCells());
+                    ductCells.add(duct.grilleA());
+                    ductCells.add(duct.grilleB());
+                    EdgeRecord edge = new EdgeRecord(
+                            EdgeKind.DUCT_LINK, idA, idB, canonicalPos,
+                            openingMin, openingMax, 0, duct.length(),
+                            duct.totalShellConductanceK(), true,
+                            SteamLoopRuntime.requiredChunksFor(ductCells));
+                    next.put(edge.key(), edge);
+                }
+            }
+        }
+        edgeRecords.clear();
+        edgeRecords.addAll(next.values());
     }
 
-    private double runMachines(RuntimeRoom room, double dt, boolean breached) {
-        double netHeat = 0;
-        for (VoxelPos v : room.machines) {
-            BlockPos pos = NeoForgeWorldView.toBlockPos(v);
-            if (!level.isLoaded(pos) || roomAt(pos) != room
-                    || !(level.getBlockEntity(pos) instanceof MachineBlockEntity machine)) continue;
-            ClearanceResult clearance = room.scan.smelterClearances().get(v);
-            SkylightResult sky = room.scan.bedSkylights().get(v);
-            boolean condition = (clearance == null || clearance.ok()) && (sky == null || sky.seesSky());
-            double energy = machine.step(dt, room.lastTempC, condition, breached);
-            if (energy > 0) savedData.addFuelHeat(energy);
-            if (energy < 0) savedData.addProductionHeat(-energy);
-            netHeat += energy;
+    private void rebuildTopologyRooms() {
+        topologyRoomOrder.removeIf(id -> !rooms.containsKey(id));
+        for (RuntimeRoom rr : rooms.values()) {
+            if (!topologyRoomOrder.contains(rr.roomId)) {
+                topologyRoomOrder.add(rr.roomId);
+            }
         }
-        return netHeat;
+        topologyRooms.clear();
+        Map<String, Integer> indexById = new HashMap<>();
+        for (String id : topologyRoomOrder) {
+            RuntimeRoom rr = rooms.get(id);
+            if (rr != null) {
+                indexById.put(id, topologyRooms.size());
+                topologyRooms.add(rr);
+            }
+        }
+        List<EdgeRecord> kept = new ArrayList<>();
+        authoritativeEdges.clear();
+        for (EdgeRecord record : edgeRecords) {
+            Integer ia = indexById.get(record.roomAId);
+            Integer ib = indexById.get(record.roomBId);
+            if (ia == null || ib == null || ia.equals(ib)) {
+                continue;
+            }
+            kept.add(record);
+            authoritativeEdges.add(record.toThermalEdge(ia, ib));
+        }
+        edgeRecords.clear();
+        edgeRecords.addAll(kept);
+    }
+
+    private boolean anyChunkUnavailable(Set<Long> chunks) {
+        for (Long key : chunks) {
+            if (!steamLoops.isChunkFull(SteamLoopRuntime.chunkX(key), SteamLoopRuntime.chunkZ(key))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public ScannedRoom previewReadOnly(BlockPos pos) {
+        // Read-only single-room preview only; authoritative physics always uses
+        // the multi-seed scanNetwork path inside forceRescan (F-6).
+        NeoForgeWorldView view = new NeoForgeWorldView(level);
+        return scanner.scanRoom(view, NeoForgeWorldView.toVoxelPos(pos));
     }
 
     public void stepThermalNetwork(double dt) {
@@ -397,12 +708,10 @@ public final class RoomWorldManager {
             if (rr.status == RoomStatus.CLOSED && !rr.frozen && !rr.voxels.isEmpty()) {
                 idToIndex.put(rr.roomId, active.size());
                 active.add(rr);
-            } else if (!rr.frozen && (rr.status == RoomStatus.BREACHED || rr.status == RoomStatus.OVER_LIMIT_OR_OPEN)) {
-                double vented = runMachines(rr, dt, true);
-                if (vented > 0) savedData.addBreachHeat(vented);
             }
         }
-        if (active.isEmpty()) {
+        List<SteamLoopRuntime.ActiveLoop> activeLoopList = steamLoops.activeLoops(idToIndex::containsKey);
+        if (active.isEmpty() && activeLoopList.isEmpty()) {
             return;
         }
 
@@ -411,81 +720,71 @@ public final class RoomWorldManager {
         double[] storedBefore = new double[n];
         double[] envG = new double[n];
         double[] explicitQ = new double[n];
-        double sumBefore = 0.0;
         for (int i = 0; i < n; i++) {
             RuntimeRoom rr = active.get(i);
             caps[i] = params.heatCapacityPerVoxel() * rr.voxels.size();
             storedBefore[i] = rr.storedHeatU;
             envG[i] = rr.scan.exposedConductance();
-            explicitQ[i] = runMachines(rr, dt, false);
-            sumBefore += rr.storedHeatU + explicitQ[i];
         }
 
-        // Build edges between active CLOSED rooms
-        NeoForgeWorldView view = new NeoForgeWorldView(level);
-        List<ThermalEdge> edges = new ArrayList<>();
-        List<GrilleFlow> activeGrilleMeta = new ArrayList<>();
-        for (GrilleFlow gf : lastGrilleFlows) {
-            Integer ia = idToIndex.get(gf.roomAId());
-            Integer ib = idToIndex.get(gf.roomBId());
-            if (ia != null && ib != null) {
-                double open = view.getGrilleOpening(gf.pos());
-                edges.add(new ThermalEdge.DirectGrille(ia, ib, open));
-                activeGrilleMeta.add(new GrilleFlow(gf.pos(), gf.roomAId(), gf.roomBId(), open, 0.0));
+        // Map authoritative topology edges (DirectGrille / DuctLink / OpenSharedDoor)
+        // onto the current active room indices.
+        List<ThermalEdge> activeEdges = new ArrayList<>();
+        List<EdgeRecord> activeBindings = new ArrayList<>();
+        for (EdgeRecord record : edgeRecords) {
+            Integer ia = idToIndex.get(record.roomAId);
+            Integer ib = idToIndex.get(record.roomBId);
+            if (ia == null || ib == null || ia.equals(ib)) {
+                continue;
             }
+            activeEdges.add(record.toThermalEdge(ia, ib));
+            activeBindings.add(record);
         }
 
-        ThermalNetworkSolver.StepResult res = solver.step(dt, caps, storedBefore, envG, explicitQ, edges);
-        double sumAfter = 0.0;
+        List<SteamBranchSpec> branches = steamLoops.branchSpecs(activeLoopList, idToIndex);
+        List<SteamLoopState> loopStates = steamLoops.statesOf(activeLoopList);
+        SolverStepResult res = componentSolver.stepComponent(
+                dt,
+                new ComponentInput(params, caps, storedBefore, envG, explicitQ, activeEdges, branches, loopStates));
+        if (!res.committed()) {
+            LOGGER.warn(
+                    "Thermal-steam component solver preserved snapshot (solverFault={}, iterations={}, subsplits={})",
+                    res.solverFault(), res.iterationsUsed(), res.subsplitsUsed());
+            return;
+        }
+
         double sumEnv = 0.0;
         double sumDuct = 0.0;
         for (int i = 0; i < n; i++) {
             RuntimeRoom rr = active.get(i);
             rr.prevTempC = rr.lastTempC;
-            rr.storedHeatU = res.storedHeatAfter()[i];
-            rr.lastTempC = res.endTempC()[i];
-            sumAfter += rr.storedHeatU;
-            sumEnv += res.envHeatLoss()[i];
-            sumDuct += res.ductHeatLoss()[i];
+            rr.storedHeatU = res.roomStoredHeatAfter()[i];
+            rr.lastTempC = res.roomEndTempC()[i];
+            sumEnv += res.envLoss()[i];
+            sumDuct += res.ductLoss()[i];
         }
-        double residPerSec = Math.abs((sumAfter - sumBefore) + sumEnv + sumDuct) / dt;
-        if (residPerSec > maxSubstepResidualPerSec) {
-            maxSubstepResidualPerSec = residPerSec;
+        if (res.maxHeatResidualPerSec() > maxSubstepResidualPerSec) {
+            maxSubstepResidualPerSec = res.maxHeatResidualPerSec();
+        }
+        if (res.maxMassResidualKg() > maxMassResidualKg) {
+            maxMassResidualKg = res.maxMassResidualKg();
         }
         savedData.addEnvLoss(sumEnv);
         savedData.addDuctLoss(sumDuct);
+        steamLoops.afterCommittedStep(activeLoopList);
 
-        // Update flow powers
-        lastGrilleFlows.clear();
-        for (int e = 0; e < activeGrilleMeta.size(); e++) {
-            GrilleFlow meta = activeGrilleMeta.get(e);
-            double powerAToB = res.edgeHeatAtoB()[e] / dt;
-            lastGrilleFlows.add(new GrilleFlow(meta.pos(), meta.roomAId(), meta.roomBId(), meta.opening(), powerAToB));
+        // Observed flows are transient: rebuilt after each committed step from
+        // authoritative edges; they never drive topology.
+        observedFlows.clear();
+        for (int e = 0; e < activeBindings.size(); e++) {
+            EdgeRecord record = activeBindings.get(e);
+            if (record.kind == EdgeKind.DIRECT_GRILLE && record.pos != null) {
+                double powerAToB = res.edgeHeatAtoB()[e] / dt;
+                observedFlows.add(new GrilleFlow(
+                        record.pos, record.roomAId, record.roomBId, record.openingA, powerAToB));
+            }
         }
         persistToSavedData();
-    }
-
-    private void spawnHeatParticles() {
-        for (GrilleFlow gf : lastGrilleFlows) {
-            if (Math.abs(gf.powerAToB()) < 1.0) {
-                continue;
-            }
-            RuntimeRoom a = rooms.get(gf.roomAId());
-            RuntimeRoom b = rooms.get(gf.roomBId());
-            if (a == null || b == null) {
-                continue;
-            }
-            double dirX = Math.signum(b.anchor.x() - a.anchor.x()) * Math.signum(gf.powerAToB());
-            double cx = gf.pos().x() + 0.5;
-            double cy = gf.pos().y() + 0.5;
-            double cz = gf.pos().z() + 0.5;
-            for (UUID pid : heatViewPlayers) {
-                ServerPlayer player = level.getServer().getPlayerList().getPlayer(pid);
-                if (player != null && player.level() == level && player.distanceToSqr(cx, cy, cz) < 1024.0) {
-                    level.sendParticles(player, ParticleTypes.FLAME, false, cx, cy, cz, 1, dirX * 0.25, 0.05, 0.0, 0.02);
-                }
-            }
-        }
     }
 
     private boolean touchesRoomShell(RuntimeRoom rr, VoxelPos pos) {
@@ -512,11 +811,29 @@ public final class RoomWorldManager {
 
     private boolean allChunksLoaded(RuntimeRoom rr) {
         for (ChunkPos chunk : rr.requiredChunks) {
-            if (!level.getChunkSource().hasChunk(chunk.x, chunk.z)) {
+            if (!steamLoops.isChunkFull(chunk.x, chunk.z)) {
                 return false;
             }
         }
         return true;
+    }
+
+    private static boolean touchesAnyRoomChunk(Set<ChunkPos> required, Set<Long> keys) {
+        for (ChunkPos cp : required) {
+            if (keys.contains(SteamLoopRuntime.chunkKey(cp.x, cp.z))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean touchesAnyLoopChunk(Set<Long> loopChunks, Set<Long> keys) {
+        for (Long key : loopChunks) {
+            if (keys.contains(key)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void persistToSavedData() {
@@ -533,6 +850,7 @@ public final class RoomWorldManager {
             ));
         }
         savedData.replaceRooms(out);
+        savedData.replaceSteamLoops(steamLoops.toPersistedLoops());
     }
 
     public List<String> buildAnalyzerReport(BlockPos clicked, Direction hitFace) {
@@ -576,22 +894,22 @@ public final class RoomWorldManager {
         lines.add(String.format("%s · %s · %.2f°C", statusLabel, trend, tempC));
         lines.add(String.format("容积 %d 格 · 内面 %d · 外露 %d · 热导 %.2f U/(s·°C)",
                 scan.voxels().size(), scan.totalInteriorFaces(), scan.exposedFaces(), scan.exposedConductance()));
-        if (!scan.bedSkylights().isEmpty()) {
-            long sunlit = scan.bedSkylights().values().stream().filter(SkylightResult::seesSky).count();
-            lines.add(String.format("见天苗床 %d/%d", sunlit, scan.bedSkylights().size()));
+        int totalSkylights = scan.bedSkylights().size() + scan.farmlandSkylights().size();
+        if (totalSkylights > 0) {
+            long sunlit = scan.bedSkylights().values().stream().filter(SkylightResult::seesSky).count()
+                    + scan.farmlandSkylights().values().stream().filter(SkylightResult::seesSky).count();
+            lines.add(String.format("见天苗床/耕地 %d/%d", sunlit, totalSkylights));
         }
 
         VoxelPos vp = NeoForgeWorldView.toVoxelPos(targetPos);
-        if (level.isLoaded(targetPos) && level.getBlockEntity(targetPos) instanceof MachineBlockEntity machine) {
-            lines.add(machine.describe());
-            String fuel = machine.fuelReport();
-            if (!fuel.isEmpty()) lines.add(fuel);
+        SkylightResult sky = scan.farmlandSkylights().get(vp);
+        if (sky == null) {
+            sky = scan.bedSkylights().get(vp);
         }
-        SkylightResult sky = scan.bedSkylights().get(vp);
         if (sky != null) {
             lines.add(sky.seesSky()
-                    ? "苗床 · 见天 (光照 1.0x)"
-                    : "苗床 · 被遮挡 (光照 0.15x) · " + sky.reason() + " " + sky.blockerPos());
+                    ? "耕地/苗床 · 见天 (光照 1.0x)"
+                    : "耕地/苗床 · 被遮挡 (光照 0.15x) · " + sky.reason() + " " + sky.blockerPos());
         }
         ClearanceResult clr = scan.smelterClearances().get(vp);
         if (clr != null) {

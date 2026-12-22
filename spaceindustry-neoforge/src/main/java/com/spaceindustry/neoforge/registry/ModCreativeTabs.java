@@ -15,12 +15,8 @@ public final class ModCreativeTabs {
     public static final DeferredHolder<CreativeModeTab, CreativeModeTab> MAIN_TAB = TABS.register("main",
             () -> CreativeModeTab.builder()
                     .title(Component.translatable("itemGroup.spaceindustry"))
-                    .icon(() -> new ItemStack(ModItems.BURNER_CORE.get()))
+                    .icon(() -> new ItemStack(ModItems.HEAT_GRILLE.get()))
                     .displayItems((params, output) -> {
-                        output.accept(ModItems.BURNER_CORE.get());
-                        output.accept(ModItems.SMELTING_BENCH.get());
-                        output.accept(ModItems.CROP_BED.get());
-                        output.accept(ModItems.BIOMASS_DRYER.get());
                         output.accept(ModItems.BIOMASS_BRIQUETTE.get());
                         output.accept(ModItems.HEAT_GRILLE.get());
                         output.accept(ModItems.THERMAL_DUCT.get());

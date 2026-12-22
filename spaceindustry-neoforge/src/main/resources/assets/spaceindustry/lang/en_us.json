@@ -1,9 +1,5 @@
 {
   "itemGroup.spaceindustry": "Space Industry: First Fire",
-  "block.spaceindustry.burner_core": "Burner Core",
-  "block.spaceindustry.smelting_bench": "Smelting Bench",
-  "block.spaceindustry.crop_bed": "Crop Bed",
-  "block.spaceindustry.biomass_dryer": "Biomass Dryer",
   "block.spaceindustry.heat_grille": "Heat Grille",
   "block.spaceindustry.thermal_duct": "Thermal Duct",
   "item.spaceindustry.biomass_briquette": "Biomass Briquette",

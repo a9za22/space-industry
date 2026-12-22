@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SteamStateAndEosTest {
@@ -100,6 +101,41 @@ class SteamStateAndEosTest {
         // Mutating the restored state afterwards must not mutate the snapshot.
         original.setWaterMassKg(99.0);
         assertEquals(5.0, snap.waterMassKg());
+    }
+
+    @Test void restoreFromRejectsMismatchedLoopId() {
+        SteamLoopState target = new SteamLoopState(
+                "loop-a", 1L, 2L,
+                1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0);
+        SteamLoopState other = new SteamLoopState(
+                "loop-b", 10L, 20L,
+                11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0);
+
+        assertThrows(IllegalArgumentException.class, () -> target.restoreFrom(other),
+                "restoring another loop's snapshot must be rejected");
+        assertThrows(IllegalArgumentException.class, () -> target.restoreFrom(other.snapshot()),
+                "restoring another loop's snapshot copy must be rejected");
+        assertEquals("loop-a", target.loopId());
+        assertEquals(1L, target.generation());
+        assertEquals(2L, target.lastCommitNonce());
+        assertEquals(1.0, target.waterMassKg());
+        assertEquals(2.0, target.condensateMassKg());
+        assertEquals(3.0, target.highSteamMassKg());
+        assertEquals(4.0, target.lowSteamMassKg());
+        assertEquals(5.0, target.highSteamInternalU());
+        assertEquals(6.0, target.lowSteamInternalU());
+        assertEquals(7.0, target.highChamberVolume());
+        assertEquals(8.0, target.lowChamberVolume());
+        assertEquals(9.0, target.pendingReturnKg());
+
+        SteamLoopState sameLoop = new SteamLoopState(
+                "loop-a", 3L, 4L,
+                0.5, 0.25, 0.1, 0.2, 30.0, 40.0, 1.5, 2.5, 0.75);
+        target.restoreFrom(sameLoop);
+        assertEquals(3L, target.generation());
+        assertEquals(4L, target.lastCommitNonce());
+        assertEquals(0.5, target.waterMassKg());
+        assertEquals(0.75, target.pendingReturnKg());
     }
 
     @Test void defaultsRespectGlobalConstraints() {

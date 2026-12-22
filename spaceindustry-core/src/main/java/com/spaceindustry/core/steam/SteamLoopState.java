@@ -123,10 +123,15 @@ public final class SteamLoopState {
 
     /**
      * Restores every mutable field from a snapshot; the immutable {@code loopId}
-     * identity is retained by this instance.
+     * identity is retained by this instance. A snapshot belonging to a different
+     * loop is rejected before any field is mutated.
      */
     public void restoreFrom(SteamLoopState snapshot) {
         Objects.requireNonNull(snapshot, "snapshot");
+        if (!this.loopId.equals(snapshot.loopId)) {
+            throw new IllegalArgumentException(
+                    "Cannot restore snapshot for loop " + snapshot.loopId + " into loop " + loopId);
+        }
         this.generation = snapshot.generation;
         this.lastCommitNonce = snapshot.lastCommitNonce;
         this.waterMassKg = snapshot.waterMassKg;

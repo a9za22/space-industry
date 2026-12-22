@@ -1,6 +1,0 @@
-{
-  "variants": {
-    "active=false": {"model": "spaceindustry:block/biomass_dryer"},
-    "active=true": {"model": "spaceindustry:block/biomass_dryer_active"}
-  }
-}
