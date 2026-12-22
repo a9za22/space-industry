@@ -152,6 +152,64 @@ class T16FluidRaceAndSplitTest {
     }
 
     @Test
+    void exactOneKgDrainsAll1000mBWithoutStrandingOrDupe() {
+        SteamFluidPortController controller = new SteamFluidPortController();
+        SteamLoopState loop = new SteamLoopState(
+                "exact-one-kg", 11L, 0L,
+                0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 4.0, 4.0, 0.0);
+
+        long totalDrainedMb = 0;
+        for (int i = 0; i < 1000; i++) {
+            int drained = controller.drain(loop, 11L, false, 1, true);
+            assertEquals(1, drained, "1 mB drain #" + i + " from exact 1.0 kg must succeed");
+            totalDrainedMb += drained;
+        }
+        assertEquals(1000L, totalDrainedMb);
+        assertEquals(0.0, loop.condensateMassKg(), 0.0,
+                "exact 1.0 kg drained in 1000 x 1 mB steps must end at exactly 0.0 kg");
+        assertEquals(0, controller.drain(loop, 11L, false, 1, true),
+                "1001st 1 mB drain must return 0 after tank is empty");
+        assertEquals(0.0, loop.condensateMassKg(), 0.0);
+
+        // Genuine sub-mB remainders must never round up into a dupe.
+        SteamLoopState subMb = new SteamLoopState(
+                "sub-mb", 12L, 0L,
+                0.0, 0.0009999999999999999, 0.0, 0.0, 0.0, 0.0, 4.0, 4.0, 0.0);
+        assertEquals(0, controller.drain(subMb, 12L, false, 1, true),
+                "0.0009999999999999999 kg is below 1 mB and must not round up into a dupe");
+        assertEquals(0.0009999999999999999, subMb.condensateMassKg(), 0.0);
+
+        SteamLoopState justUnder3mB = new SteamLoopState(
+                "just-under-3mb", 13L, 0L,
+                0.0, 0.0029999999999999996, 0.0, 0.0, 0.0, 0.0, 4.0, 4.0, 0.0);
+        assertEquals(2, controller.drain(justUnder3mB, 13L, false, 10, true),
+                "0.0029999999999999996 kg holds exactly 2 whole mB, never 3");
+        assertEquals(0.0009999999999999996, justUnder3mB.condensateMassKg(), 1e-18);
+
+        // 1.0005 kg drained 1000 x 1 mB must leave exactly the 0.0005 kg sub-mB remainder.
+        SteamLoopState fractional = new SteamLoopState(
+                "fractional-exact", 14L, 0L,
+                0.0, 1.0005, 0.0, 0.0, 0.0, 0.0, 4.0, 4.0, 0.0);
+        for (int i = 0; i < 1000; i++) {
+            assertEquals(1, controller.drain(fractional, 14L, false, 1, true),
+                    "1 mB drain #" + i + " from 1.0005 kg must succeed");
+        }
+        assertEquals(0.0005, fractional.condensateMassKg(), 1e-12,
+                "1.0005 kg after 1000 x 1 mB drains must leave the 0.0005 kg remainder");
+
+        // Symmetric exact fill: 0.0005 kg + 1000 x 1 mB must equal exactly 1.0005 kg.
+        SteamLoopState fillLoop = new SteamLoopState(
+                "fill-exact", 15L, 0L,
+                0.0005, 0.0, 0.0, 0.0, 0.0, 0.0, 4.0, 4.0, 0.0);
+        for (int i = 0; i < 1000; i++) {
+            assertEquals(1, controller.fill(fillLoop, 15L, false, 1, true),
+                    "1 mB fill #" + i + " must succeed");
+        }
+        assertEquals(1.0005, fillLoop.waterMassKg(), 1e-12,
+                "0.0005 kg plus 1000 x 1 mB must equal 1.0005 kg");
+    }
+
+    @Test
     void midBurnFireboxBreakDoesNotRefundIgnitedFuel() {
         SimParams params = SimParams.defaults();
         FireboxGrateState grate = new FireboxGrateState(params);

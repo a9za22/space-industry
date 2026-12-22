@@ -1,5 +1,6 @@
 package com.spaceindustry.core.steam;
 
+import java.math.BigDecimal;
 import java.util.Objects;
 
 /**
@@ -8,9 +9,11 @@ import java.util.Objects;
  * <p>Conversion is locked to {@code 1 kg = 1000 mB}. Tank inventories remain
  * authoritative {@code double} kilogram fields inside {@link SteamLoopState};
  * an integer {@code mB} transfer always moves exactly {@code mb / 1000.0} kg,
- * so any fractional sub-mB kilogram remainder stays in the tank and is never
- * truncated, rounded up, lost or duplicated. Because the remainder lives in the
- * loop state's double fields, {@link SteamLoopState#snapshot()} and
+ * computed as an exact decimal delta before rounding once to {@code double},
+ * so repeated micro-transfers do not accumulate IEEE-754 drift. Any fractional
+ * sub-mB kilogram remainder stays in the tank and is never truncated, rounded
+ * up, lost or duplicated. Because the remainder lives in the loop state's
+ * double fields, {@link SteamLoopState#snapshot()} and
  * {@link SteamLoopState#restoreFrom(SteamLoopState)} preserve it along with all
  * other mutable fields.</p>
  *
@@ -73,21 +76,18 @@ public final class SteamFluidPortController {
             // SteamLoopState carries no upper water-tank capacity field.
             int filledMb = amountMb;
             if (execute) {
-                loop.setWaterMassKg(loop.waterMassKg() + kgFromMb(filledMb));
+                loop.setWaterMassKg(addKg(loop.waterMassKg(), filledMb));
             }
             return filledMb;
         }
         // COND_DRAIN_ONLY: headroom is the currently available whole millibuckets
-        // in M_cond; fractional sub-mB remainder stays in the tank.
+        // in M_cond; fractional sub-mB remainder stays in the tank. Exact decimal
+        // subtraction prevents cumulative double drift from stranding the last mB.
         double massKg = loop.condensateMassKg();
         int availableMb = availableMillibuckets(massKg);
         int drainedMb = Math.min(amountMb, availableMb);
         if (execute && drainedMb > 0) {
-            double afterKg = massKg - kgFromMb(drainedMb);
-            if (afterKg < 0.0) {
-                afterKg = 0.0;
-            }
-            loop.setCondensateMassKg(afterKg);
+            loop.setCondensateMassKg(subtractKg(massKg, drainedMb));
         }
         return drainedMb;
     }
@@ -120,5 +120,32 @@ public final class SteamFluidPortController {
 
     private static double kgFromMb(int millibuckets) {
         return millibuckets / (double) MILLIBUCKETS_PER_KILOGRAM;
+    }
+
+    /**
+     * Adds an exact integer millibucket quantity to {@code currentKg} using
+     * decimal arithmetic before rounding once back to {@code double}.
+     */
+    private static double addKg(double currentKg, int millibuckets) {
+        if (!Double.isFinite(currentKg)) {
+            return currentKg + kgFromMb(millibuckets);
+        }
+        return BigDecimal.valueOf(currentKg)
+                .add(BigDecimal.valueOf(millibuckets).movePointLeft(3))
+                .doubleValue();
+    }
+
+    /**
+     * Subtracts an exact integer millibucket quantity from {@code currentKg}
+     * using decimal arithmetic before rounding once back to {@code double},
+     * clamping any negative intermediate to zero.
+     */
+    private static double subtractKg(double currentKg, int millibuckets) {
+        if (!Double.isFinite(currentKg)) {
+            return currentKg - kgFromMb(millibuckets);
+        }
+        BigDecimal after = BigDecimal.valueOf(currentKg)
+                .subtract(BigDecimal.valueOf(millibuckets).movePointLeft(3));
+        return after.signum() < 0 ? 0.0 : after.doubleValue();
     }
 }
