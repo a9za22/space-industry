@@ -153,30 +153,55 @@ public final class NeoForgeWorldView implements WorldView {
     }
 
     /**
-     * Decides whether a component block occupies a wall cell (at least two
-     * structural horizontal neighbours along the wall plane) or a room interior
-     * cell (floor/isolated placement). Adjacent steam components do not count
-     * as structural wall evidence so a connected interior cluster stays an
-     * interior device while a casing embedded in a brick wall seals the room.
+     * Decides whether a dual-place V05 component block occupies a wall cell or
+     * a room interior cell (M2 opposite-pair alignment).
+     *
+     * <p>A component is a {@link CellKind#SOLID_WALL} only when it has two
+     * opposite horizontal neighbours on one axis (EAST/WEST or NORTH/SOUTH)
+     * that are full-collision structural blocks or V05 wall-sealing components.
+     * Adjacent components along the same wall line are traversed so a 3-block
+     * horizontal chain of casings/plates embedded in a 1-thick wall all stay
+     * SOLID_WALL and seal the room, while a component tucked into an interior
+     * corner (only perpendicular N+W neighbours) remains
+     * {@link CellKind#INTERIOR_DEVICE_OR_STORAGE}.</p>
      */
     private boolean isEmbeddedComponentInWall(VoxelPos pos) {
         BlockPos bp = toBlockPos(pos);
-        int structural = 0;
-        for (Direction dir : Direction.Plane.HORIZONTAL) {
-            BlockPos np = bp.relative(dir);
-            if (!level.isLoaded(np)) {
+        return hasOppositeWallAnchor(bp, Direction.EAST, Direction.WEST)
+                || hasOppositeWallAnchor(bp, Direction.NORTH, Direction.SOUTH);
+    }
+
+    private static final int MAX_WALL_CHAIN_STEPS = 64;
+
+    private boolean hasOppositeWallAnchor(BlockPos bp, Direction positive, Direction negative) {
+        return hasWallAnchorAlong(bp, positive) && hasWallAnchorAlong(bp, negative);
+    }
+
+    /**
+     * Walks from a wall-cell candidate along one horizontal direction through
+     * contiguous V05 wall-sealing components until a structural full-collision
+     * block is reached. Air, non-full-collision blocks or unloaded chunks fail
+     * the alignment.
+     */
+    private boolean hasWallAnchorAlong(BlockPos bp, Direction dir) {
+        BlockPos cursor = bp;
+        for (int step = 0; step < MAX_WALL_CHAIN_STEPS; step++) {
+            cursor = cursor.relative(dir);
+            if (!level.isLoaded(cursor)) {
+                return false;
+            }
+            BlockState state = level.getBlockState(cursor);
+            if (isWallSealingComponent(state.getBlock())) {
                 continue;
             }
-            BlockState ns = level.getBlockState(np);
-            Block nb = ns.getBlock();
-            if (isV05ComponentBlock(nb) || nb == ModBlocks.THERMAL_DUCT.get()) {
-                continue;
-            }
-            if (ns.isCollisionShapeFullBlock(level, np)) {
-                structural++;
-            }
+            return MaterialClassifier.isFullGlassBlock(state)
+                    || state.isCollisionShapeFullBlock(level, cursor);
         }
-        return structural >= 2;
+        return false;
+    }
+
+    private static boolean isWallSealingComponent(Block block) {
+        return isV05ComponentBlock(block) || block == ModBlocks.THERMAL_DUCT.get();
     }
 
     private static boolean isThermalMassBrick(BlockState state) {

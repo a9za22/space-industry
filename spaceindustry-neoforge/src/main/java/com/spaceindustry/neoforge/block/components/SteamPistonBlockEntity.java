@@ -90,41 +90,34 @@ public class SteamPistonBlockEntity extends GeneratingKineticBlockEntity
     /**
      * Pushes the latest committed loop regime/RPM/SU onto the Create kinetic
      * network. Called every server tick and directly by tests.
+     *
+     * <p>This never writes {@code speed} directly: when the desired speed or
+     * stress capacity differs from the last applied values it delegates to
+     * Create's {@link GeneratingKineticBlockEntity#updateGeneratedRotation()},
+     * which compares {@code getGeneratedSpeed()} with the tracked speed, runs
+     * {@code applyNewSpeed()} (detach/setSpeed/setNetwork/attach through
+     * {@code RotationPropagator}) on speed changes, and refreshes
+     * {@code notifyStressCapacityChange}/{@code updateStress} plus
+     * {@code onSpeedChanged}/{@code sendData} even when only the SU capacity
+     * changed.</p>
      */
     public void refreshKinetics() {
-        if (tornDown || level == null || level.isClientSide) {
+        if (tornDown || level == null || level.isClientSide
+                || isChunkUnloaded() || isRemoved()) {
             return;
         }
         float desiredSpeed = getGeneratedSpeed();
         float desiredCapacity = calculateAddedStressCapacity();
         boolean speedChanged = Float.compare(desiredSpeed, lastAppliedSpeed) != 0;
         boolean capacityChanged = Float.compare(desiredCapacity, lastAppliedCapacity) != 0;
-        if (!speedChanged && !capacityChanged && (desiredSpeed <= 0.0f || hasNetwork())) {
-            return;
+        if (!speedChanged && !capacityChanged) {
+            if (desiredSpeed <= 0.0f || hasNetwork()) {
+                return;
+            }
         }
         lastAppliedSpeed = desiredSpeed;
         lastAppliedCapacity = desiredCapacity;
-        if (desiredSpeed > 0.0f) {
-            if (!hasNetwork()) {
-                speed = desiredSpeed;
-                setNetwork(createNetworkId());
-                attachKinetics();
-                if (hasNetwork()) {
-                    getOrCreateNetwork().updateCapacityFor(this, desiredCapacity);
-                    getOrCreateNetwork().updateNetwork();
-                }
-            } else {
-                speed = desiredSpeed;
-                getOrCreateNetwork().updateCapacityFor(this, desiredCapacity);
-                getOrCreateNetwork().updateNetwork();
-            }
-        } else {
-            speed = 0.0f;
-            if (hasNetwork()) {
-                getOrCreateNetwork().updateCapacityFor(this, 0.0f);
-                getOrCreateNetwork().updateNetwork();
-            }
-        }
+        updateGeneratedRotation();
     }
 
     @Override
@@ -132,7 +125,8 @@ public class SteamPistonBlockEntity extends GeneratingKineticBlockEntity
         super.onChunkUnloaded();
         lastAppliedSpeed = 0.0f;
         lastAppliedCapacity = 0.0f;
-        // Do NOT recalculate the Create KineticNetwork here: calculateCapacity()
+        // Do NOT recalculate the Create KineticNetwork or call
+        // updateGeneratedRotation() here: KineticNetwork.calculateCapacity()
         // calls level.getBlockEntity for every member, which re-enters chunk
         // loading while the server is unloading chunks (world shutdown hang).
         // getGeneratedSpeed()/calculateAddedStressCapacity() already report 0
@@ -149,10 +143,16 @@ public class SteamPistonBlockEntity extends GeneratingKineticBlockEntity
         tornDown = true;
         lastAppliedSpeed = 0.0f;
         lastAppliedCapacity = 0.0f;
-        speed = 0.0f;
-        if (hasNetwork()) {
-            getOrCreateNetwork().updateCapacityFor(this, 0.0f);
-            getOrCreateNetwork().updateNetwork();
+        // tornDown makes getGeneratedSpeed() return 0, so updateGeneratedRotation
+        // takes Create's normal old-speed -> 0 path (detachKinetics propagates
+        // the missing source and zeros connected shafts, then the network is
+        // cleared). Skip all network work while unloading/removing to avoid
+        // re-entering chunk loading during shutdown.
+        if (level != null && !level.isClientSide
+                && !isChunkUnloaded() && !isRemoved()) {
+            updateGeneratedRotation();
+        } else {
+            speed = 0.0f;
         }
     }
 

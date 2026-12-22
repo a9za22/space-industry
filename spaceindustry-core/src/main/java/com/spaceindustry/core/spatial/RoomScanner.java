@@ -413,6 +413,8 @@ public final class RoomScanner {
             int totalFaces = 0;
             int exposedFaces = 0;
             double exposedG = 0.0;
+            double plateExposedG = 0.0;
+            Map<VoxelPos, Double> plateFaceCharges = new LinkedHashMap<>();
             int openExtDoors = 0;
             int unclassified = 0;
             ComponentCollector collector = new ComponentCollector(world, fo.voxels(), i, classifier);
@@ -463,25 +465,39 @@ public final class RoomScanner {
                     collector.recordBoundary(n);
                     // Exposed exterior face
                     exposedFaces++;
+                    double faceG;
                     if (nk == CellKind.SOLID_WALL) {
                         MaterialTier tier = world.getWallTier(n);
-                        exposedG += tier.conductancePerFace();
+                        faceG = tier.conductancePerFace();
+                        exposedG += faceG;
                         if (world.isUnclassifiedFallback(n)) {
                             unclassified++;
                         }
                     } else if (nk == CellKind.DOOR) {
-                        exposedG += MaterialTier.T3.conductancePerFace();
+                        faceG = MaterialTier.T3.conductancePerFace();
                         if (world.isDoorOpen(n) && world.isPrimaryDoorHalf(n)) {
                             openExtDoors++;
-                            exposedG += params.openDoorExtraConductance();
+                            faceG += params.openDoorExtraConductance();
                         }
+                        exposedG += faceG;
                     } else if (nk == CellKind.GRILLE) {
-                        exposedG += MaterialTier.T4.conductancePerFace();
+                        faceG = MaterialTier.T4.conductancePerFace();
+                        exposedG += faceG;
                         diags.add("外墙格栅未连接对侧房间，按 T4 金属面处理: " + n);
                     } else if (nk == CellKind.DUCT) {
-                        exposedG += MaterialTier.T4.conductancePerFace();
+                        faceG = MaterialTier.T4.conductancePerFace();
+                        exposedG += faceG;
                     } else {
-                        exposedG += MaterialTier.T2.conductancePerFace();
+                        faceG = MaterialTier.T2.conductancePerFace();
+                        exposedG += faceG;
+                    }
+                    // F-2/O4 (H2): accumulate the exact scanner charge added for
+                    // every boundary face backed by a conductive plate so the
+                    // global plate router can strip it exactly (including corner,
+                    // junction and multi-face shell geometries).
+                    if (world.getDeviceRole(n) == DeviceRole.CONDUCTIVE_PLATE) {
+                        plateExposedG += faceG;
+                        plateFaceCharges.merge(n, faceG, Double::sum);
                     }
                 }
             }
@@ -500,7 +516,9 @@ public final class RoomScanner {
                     Set.copyOf(collector.thermometers),
                     collector.conductivePlateInteriorPositions(),
                     collector.conductivePlateShellPositions(),
-                    Map.copyOf(collector.farmlandSkylights)));
+                    Map.copyOf(collector.farmlandSkylights),
+                    plateExposedG,
+                    plateFaceCharges));
         }
 
         return new ScanNetworkResult(

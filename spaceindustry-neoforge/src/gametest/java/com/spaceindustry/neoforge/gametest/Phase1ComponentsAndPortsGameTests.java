@@ -9,6 +9,7 @@ import com.spaceindustry.core.spatial.ScannedRoom;
 import com.spaceindustry.core.steam.SteamWorkRegime;
 import com.spaceindustry.core.thermal.ThermalEdge;
 import com.spaceindustry.core.thermal.ThermalNetworkSolver;
+import com.spaceindustry.core.world.CellKind;
 import com.spaceindustry.core.world.VoxelPos;
 import com.spaceindustry.neoforge.SpaceIndustryMod;
 import com.spaceindustry.neoforge.block.components.BlackbodyGlow;
@@ -29,8 +30,10 @@ import com.spaceindustry.neoforge.state.SteamLoopTopologyScanner;
 import com.spaceindustry.neoforge.world.NeoForgeWorldView;
 import com.spaceindustry.neoforge.world.MaterialClassifier;
 import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
+import com.simibubi.create.AllBlocks;
 import com.simibubi.create.content.kinetics.KineticNetwork;
 import com.simibubi.create.content.kinetics.base.IRotate;
+import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
@@ -1309,6 +1312,508 @@ public final class Phase1ComponentsAndPortsGameTests {
                         + " expectedWE=[" + expWE.endTempC()[0] + "," + expWE.endTempC()[1] + "]");
         h.assertTrue(eAfter > 20.01,
                 "shared interior conductive plate must conduct heat from west to east, got east=" + eAfter);
+        mgr.loadFromSavedData(new SpaceIndustrySavedData());
+        h.succeed();
+    }
+
+    // ------------------------------------------------------------------
+    // H1: Create speed propagation through an adjacent Create shaft
+    // ------------------------------------------------------------------
+
+    @GameTest(templateNamespace = SpaceIndustryMod.MOD_ID, template = TEMPLATE)
+    public static void pistonKineticPropagationUpdatesShaftOnRpmChangeAndZeroOnStallAndFreeze(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        int ox = 1, oy = 1, oz = 2;
+        buildDoubleRoom(h, ox, oy, oz);
+        placeTwinRoomLoop(h, ox, oy, oz, false, false);
+        RoomWorldManager mgr = RoomWorldManager.get(level);
+        scanTwinRoom(h, ox, oy, oz);
+        BlockPos westAnchorAbs = h.absolutePos(rel(ox, oy, oz, 2, 1, 2));
+        BlockPos eastAnchorAbs = h.absolutePos(rel(ox, oy, oz, 9, 1, 2));
+        BlockPos pistonAbs = h.absolutePos(rel(ox, oy, oz, 5, 2, 3));
+        BlockPos shaftAbs = h.absolutePos(rel(ox, oy, oz, 5, 3, 3));
+        SteamPistonBlockEntity piston = (SteamPistonBlockEntity) level.getBlockEntity(pistonAbs);
+        h.assertTrue(piston != null, "steam piston BE must exist");
+        SteamLoopRuntime.ActiveLoop loop = mgr.steamLoopAt(pistonAbs);
+        h.assertTrue(loop != null, "piston must belong to a steam loop");
+
+        // Place the adjacent Create shaft AFTER the room scan (a shaft is not a
+        // full-cube voxel) using UPDATE_CLIENTS so no neighbour-notify rescan
+        // freezes the room/loop.
+        BlockState shaftState = AllBlocks.SHAFT.get().defaultBlockState()
+                .setValue(BlockStateProperties.AXIS, Direction.Axis.Y);
+        level.setBlock(shaftAbs, shaftState, Block.UPDATE_CLIENTS);
+        h.assertTrue(level.getBlockEntity(shaftAbs) instanceof KineticBlockEntity,
+                "adjacent Create shaft BE must exist at " + shaftAbs);
+        KineticBlockEntity shaft = (KineticBlockEntity) level.getBlockEntity(shaftAbs);
+
+        // Phase 1: modest high-side steam -> RPM_1.
+        loop.setRegime(SteamWorkRegime.NORMAL);
+        resetLoopState(loop, 20.0, 0.0, 1.0, 0.0, 500.0, 0.0);
+        resetTwinRooms(mgr, westAnchorAbs, eastAnchorAbs, 130.0, 20.0);
+        mgr.stepThermalNetwork(0.25);
+        double rpm1 = loop.lastRpmTarget();
+        h.assertTrue(rpm1 > 1.0, "phase 1 must produce positive RPM, got " + rpm1);
+        piston.refreshKinetics();
+        h.assertTrue(shaft.getSpeed() > 0.0f,
+                "connected shaft must spin after first refresh, got " + shaft.getSpeed());
+        h.assertTrue(Math.abs(shaft.getSpeed() - (float) rpm1) < 1e-2f,
+                "shaft speed must match RPM_1=" + rpm1 + ", got " + shaft.getSpeed());
+        h.assertTrue(shaft.hasNetwork(), "shaft must join the piston's kinetic network");
+        h.assertTrue(Math.abs(piston.getGeneratedSpeed() - (float) rpm1) < 1e-3f,
+                "piston must report RPM_1=" + rpm1 + ", got " + piston.getGeneratedSpeed());
+
+        // Phase 2: doubled high-side steam -> higher RPM_2; shaft must update.
+        resetLoopState(loop, 20.0, 0.0, 2.0, 0.0, 1000.0, 0.0);
+        resetTwinRooms(mgr, westAnchorAbs, eastAnchorAbs, 130.0, 20.0);
+        mgr.stepThermalNetwork(0.25);
+        double rpm2 = loop.lastRpmTarget();
+        h.assertTrue(rpm2 > rpm1 + 1.0,
+                "phase 2 RPM must differ from RPM_1: rpm1=" + rpm1 + " rpm2=" + rpm2);
+        piston.refreshKinetics();
+        h.assertTrue(Math.abs(shaft.getSpeed() - (float) rpm2) < 1e-2f,
+                "shaft speed must update from RPM_1=" + rpm1 + " to RPM_2=" + rpm2
+                        + ", got " + shaft.getSpeed());
+        h.assertTrue(Math.abs(shaft.getSpeed() - (float) rpm1) > 1.0f,
+                "shaft must not stay stuck at RPM_1=" + rpm1 + ", got " + shaft.getSpeed());
+
+        // Stall: OVERLOAD_STALL targets 0 RPM; connected shaft drops to 0.
+        loop.setRegime(SteamWorkRegime.OVERLOAD_STALL);
+        resetLoopState(loop, 20.0, 0.0, 1.0, 0.0, 500.0, 0.0);
+        resetTwinRooms(mgr, westAnchorAbs, eastAnchorAbs, 130.0, 20.0);
+        mgr.stepThermalNetwork(0.25);
+        h.assertTrue(loop.lastRpmTarget() == 0.0, "stalled loop must target 0 RPM");
+        piston.refreshKinetics();
+        h.assertTrue(piston.getGeneratedSpeed() == 0.0f, "stalled piston must report 0 RPM");
+        h.assertTrue(shaft.getSpeed() == 0.0f,
+                "connected shaft must drop to 0 on stall, got " + shaft.getSpeed());
+
+        // Restore normal operation, spin again, then freeze via chunk unload.
+        loop.setRegime(SteamWorkRegime.NORMAL);
+        resetLoopState(loop, 20.0, 0.0, 1.0, 0.0, 500.0, 0.0);
+        resetTwinRooms(mgr, westAnchorAbs, eastAnchorAbs, 130.0, 20.0);
+        mgr.stepThermalNetwork(0.25);
+        double rpm3 = loop.lastRpmTarget();
+        h.assertTrue(rpm3 > 1.0, "restored loop must spin again, got " + rpm3);
+        piston.refreshKinetics();
+        h.assertTrue(Math.abs(shaft.getSpeed() - (float) rpm3) < 1e-2f,
+                "restored shaft speed must match " + rpm3 + ", got " + shaft.getSpeed());
+        int pistonChunkX = Math.floorDiv(pistonAbs.getX(), 16);
+        int pistonChunkZ = Math.floorDiv(pistonAbs.getZ(), 16);
+        mgr.onChunkUnload(pistonChunkX, pistonChunkZ);
+        h.assertTrue(loop.frozen(), "unloading piston chunk must freeze the loop");
+        piston.refreshKinetics();
+        h.assertTrue(piston.getGeneratedSpeed() == 0.0f, "frozen piston must report 0 RPM");
+        h.assertTrue(shaft.getSpeed() == 0.0f,
+                "connected shaft must drop to 0 on freeze, got " + shaft.getSpeed());
+        mgr.loadFromSavedData(new SpaceIndustrySavedData());
+        h.succeed();
+    }
+
+    // ------------------------------------------------------------------
+    // H2 + M2: exact plate charge stripping (corner / junction / multi-face)
+    // ------------------------------------------------------------------
+
+    private static void fillSolidBricks(GameTestHelper h, int ox, int oy, int oz,
+                                        int x0, int y0, int z0, int x1, int y1, int z1) {
+        for (int x = x0; x <= x1; x++) {
+            for (int y = y0; y <= y1; y++) {
+                for (int z = z0; z <= z1; z++) {
+                    h.setBlock(rel(ox, oy, oz, x, y, z), Blocks.BRICKS);
+                }
+            }
+        }
+    }
+
+    private static void carveAirBox(GameTestHelper h, int ox, int oy, int oz,
+                                    int x0, int y0, int z0, int x1, int y1, int z1) {
+        for (int x = x0; x <= x1; x++) {
+            for (int y = y0; y <= y1; y++) {
+                for (int z = z0; z <= z1; z++) {
+                    h.setBlock(rel(ox, oy, oz, x, y, z), Blocks.AIR);
+                }
+            }
+        }
+    }
+
+    private static void buildBrickShellRoom(GameTestHelper h, int ox, int oy, int oz,
+                                            int x0, int y0, int z0, int x1, int y1, int z1) {
+        for (int x = x0; x <= x1; x++) {
+            for (int y = y0; y <= y1; y++) {
+                for (int z = z0; z <= z1; z++) {
+                    boolean shell = x == x0 || x == x1 || y == y0 || y == y1 || z == z0 || z == z1;
+                    h.setBlock(rel(ox, oy, oz, x, y, z), shell ? Blocks.BRICKS : Blocks.AIR);
+                }
+            }
+        }
+    }
+
+    private static List<RoomWorldManager.RuntimeRoom> activeRooms(RoomWorldManager mgr) {
+        List<RoomWorldManager.RuntimeRoom> active = new ArrayList<>();
+        for (RoomWorldManager.RuntimeRoom rr : mgr.allRooms()) {
+            if (rr.status == RoomStatus.CLOSED && !rr.frozen && !rr.voxels.isEmpty()) {
+                active.add(rr);
+            }
+        }
+        return active;
+    }
+
+    @GameTest(templateNamespace = SpaceIndustryMod.MOD_ID, template = TEMPLATE)
+    public static void cornerConductivePlateStripsExactCharge(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        int ox = 1, oy = 1, oz = 1;
+        // Solid block box x=3..9, y=0..4, z=0..6.
+        fillSolidBricks(h, ox, oy, oz, 3, 0, 0, 9, 4, 6);
+        // Room A north of plate at (6,2,3): x=4..8, y=2..3, z=1..2 (20 voxels).
+        carveAirBox(h, ox, oy, oz, 4, 2, 1, 8, 3, 2);
+        // Room B directly below plate: x=4..8, y=1, z=3..5 (15 voxels).
+        carveAirBox(h, ox, oy, oz, 4, 1, 3, 8, 1, 5);
+        BlockPos plateRel = rel(ox, oy, oz, 6, 2, 3);
+        h.setBlock(plateRel, ModBlocks.CONDUCTIVE_PLATE.get().defaultBlockState());
+        BlockPos plateAbs = h.absolutePos(plateRel);
+        BlockPos anchorA = h.absolutePos(rel(ox, oy, oz, 5, 2, 1));
+        BlockPos anchorB = h.absolutePos(rel(ox, oy, oz, 5, 1, 4));
+        VoxelPos plateVoxel = NeoForgeWorldView.toVoxelPos(plateAbs);
+        NeoForgeWorldView view = new NeoForgeWorldView(level);
+        h.assertTrue(view.getCellKind(plateVoxel) == CellKind.SOLID_WALL,
+                "corner plate must be SOLID_WALL via opposite structural W/E walls, got "
+                        + view.getCellKind(plateVoxel));
+
+        RoomWorldManager mgr = RoomWorldManager.get(level);
+        mgr.loadFromSavedData(new SpaceIndustrySavedData());
+        mgr.forceRescan(List.of(anchorA, anchorB));
+        RoomWorldManager.RuntimeRoom roomA = mgr.roomAt(anchorA);
+        RoomWorldManager.RuntimeRoom roomB = mgr.roomAt(anchorB);
+        h.assertTrue(roomA != null && roomA.status == RoomStatus.CLOSED && roomA.voxels.size() == 20,
+                "room A must be CLOSED with 20 voxels, got "
+                        + (roomA == null ? "null" : roomA.status + "/" + roomA.voxels.size()));
+        h.assertTrue(roomB != null && roomB.status == RoomStatus.CLOSED && roomB.voxels.size() == 15,
+                "room B must be CLOSED with 15 voxels, got "
+                        + (roomB == null ? "null" : roomB.status + "/" + roomB.voxels.size()));
+        double plateG = MaterialClassifier.classify(
+                ModBlocks.CONDUCTIVE_PLATE.get().defaultBlockState()).tier().conductancePerFace();
+        h.assertTrue(Math.abs(plateG - 0.24) < 1e-12, "plate T4 conductance must be 0.24, got " + plateG);
+        h.assertTrue(roomA.scan.conductivePlateInteriorPositions().contains(plateVoxel)
+                        && roomB.scan.conductivePlateInteriorPositions().contains(plateVoxel),
+                "corner plate must be interior for both rooms");
+        h.assertTrue(Math.abs(roomA.scan.conductivePlateExposedConductance() - plateG) < 1e-12,
+                "room A exact plate charge must be one T4 face, got "
+                        + roomA.scan.conductivePlateExposedConductance());
+        h.assertTrue(Math.abs(roomB.scan.conductivePlateExposedConductance() - plateG) < 1e-12,
+                "room B exact plate charge must be one T4 face, got "
+                        + roomB.scan.conductivePlateExposedConductance());
+
+        SimParams params = mgr.params();
+        roomA.storedHeatU = roomA.scan.effectiveHeatCapacityU(params) * (100.0 - params.ambientTempC());
+        roomA.lastTempC = 100.0;
+        roomB.storedHeatU = roomB.scan.effectiveHeatCapacityU(params) * (20.0 - params.ambientTempC());
+        roomB.lastTempC = 20.0;
+        List<RoomWorldManager.RuntimeRoom> active = activeRooms(mgr);
+        h.assertTrue(active.size() == 2, "two active rooms expected, got " + active.size());
+        double[] caps = new double[2];
+        double[] stored = new double[2];
+        double[] env = new double[2];
+        for (int i = 0; i < 2; i++) {
+            RoomWorldManager.RuntimeRoom rr = active.get(i);
+            caps[i] = rr.scan.effectiveHeatCapacityU(params);
+            stored[i] = rr.storedHeatU;
+            env[i] = rr.scan.exposedConductance() - rr.scan.conductivePlateExposedConductance();
+        }
+        int idxA = active.indexOf(roomA);
+        int idxB = active.indexOf(roomB);
+        ThermalNetworkSolver core = new ThermalNetworkSolver(params);
+        var expected = core.step(0.25, caps, stored, env, new double[]{0.0, 0.0},
+                List.of(new ThermalEdge.ConductivePlate(0, 1, plateG)));
+        // Old buggy total (0.72 = 2*0.24 unstripped scanner charges + 0.24 edge).
+        var overCounted = core.step(0.25, caps, stored,
+                new double[]{roomA.scan.exposedConductance(), roomB.scan.exposedConductance()},
+                new double[]{0.0, 0.0},
+                List.of(new ThermalEdge.ConductivePlate(0, 1, plateG)));
+        mgr.stepThermalNetwork(0.25);
+        h.assertTrue(Math.abs(roomA.lastTempC - expected.endTempC()[idxA]) < 1e-9
+                        && Math.abs(roomB.lastTempC - expected.endTempC()[idxB]) < 1e-9,
+                "corner plate step must match total conductance 0.24 once: got A=" + roomA.lastTempC
+                        + " B=" + roomB.lastTempC + " expected A=" + expected.endTempC()[idxA]
+                        + " B=" + expected.endTempC()[idxB]);
+        h.assertTrue(Math.abs(roomA.lastTempC - overCounted.endTempC()[idxA]) > 1e-6
+                        || Math.abs(roomB.lastTempC - overCounted.endTempC()[idxB]) > 1e-6,
+                "corner plate must not total 0.72 (un-stripped scanner charges + edge)");
+        h.assertTrue(roomB.lastTempC > 20.01,
+                "corner plate must conduct heat from north room into lower room, got B=" + roomB.lastTempC);
+
+        // Active-room guard: freeze room B; room A must keep its original
+        // scanner plate charge (0.24) instead of losing it silently.
+        roomB.frozen = true;
+        roomA.storedHeatU = roomA.scan.effectiveHeatCapacityU(params) * (100.0 - params.ambientTempC());
+        roomA.lastTempC = 100.0;
+        double capA = roomA.scan.effectiveHeatCapacityU(params);
+        double storedA = roomA.storedHeatU;
+        var expectedFrozen = core.step(0.25, new double[]{capA}, new double[]{storedA},
+                new double[]{roomA.scan.exposedConductance()}, new double[]{0.0}, List.of());
+        mgr.stepThermalNetwork(0.25);
+        h.assertTrue(Math.abs(roomA.lastTempC - expectedFrozen.endTempC()[0]) < 1e-9,
+                "active room must keep original scanner plate charge when bordering room freezes: got "
+                        + roomA.lastTempC + " expected " + expectedFrozen.endTempC()[0]);
+        double strippedOnlyTemp = core.step(0.25, new double[]{capA}, new double[]{storedA},
+                new double[]{roomA.scan.exposedConductance() - roomA.scan.conductivePlateExposedConductance()},
+                new double[]{0.0}, List.of()).endTempC()[0];
+        h.assertTrue(Math.abs(roomA.lastTempC - strippedOnlyTemp) > 1e-6,
+                "active room must not drop its original scanner plate charge when neighbour is frozen");
+        mgr.loadFromSavedData(new SpaceIndustrySavedData());
+        h.succeed();
+    }
+
+    @GameTest(templateNamespace = SpaceIndustryMod.MOD_ID, template = TEMPLATE)
+    public static void junctionConductivePlateStripsExactCharge(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        int ox = 1, oy = 1, oz = 1;
+        fillSolidBricks(h, ox, oy, oz, 3, 0, 0, 9, 4, 6);
+        // Room A north, room B south (opposite rooms), room C below plate.
+        carveAirBox(h, ox, oy, oz, 4, 2, 1, 8, 3, 2);
+        carveAirBox(h, ox, oy, oz, 4, 2, 4, 8, 3, 5);
+        carveAirBox(h, ox, oy, oz, 4, 1, 3, 8, 1, 3);
+        BlockPos plateRel = rel(ox, oy, oz, 6, 2, 3);
+        h.setBlock(plateRel, ModBlocks.CONDUCTIVE_PLATE.get().defaultBlockState());
+        BlockPos plateAbs = h.absolutePos(plateRel);
+        BlockPos anchorA = h.absolutePos(rel(ox, oy, oz, 5, 2, 1));
+        BlockPos anchorB = h.absolutePos(rel(ox, oy, oz, 5, 2, 4));
+        BlockPos anchorC = h.absolutePos(rel(ox, oy, oz, 5, 1, 3));
+        VoxelPos plateVoxel = NeoForgeWorldView.toVoxelPos(plateAbs);
+        NeoForgeWorldView view = new NeoForgeWorldView(level);
+        h.assertTrue(view.getCellKind(plateVoxel) == CellKind.SOLID_WALL,
+                "junction plate must be SOLID_WALL via opposite structural W/E walls, got "
+                        + view.getCellKind(plateVoxel));
+
+        RoomWorldManager mgr = RoomWorldManager.get(level);
+        mgr.loadFromSavedData(new SpaceIndustrySavedData());
+        mgr.forceRescan(List.of(anchorA, anchorB, anchorC));
+        RoomWorldManager.RuntimeRoom roomA = mgr.roomAt(anchorA);
+        RoomWorldManager.RuntimeRoom roomB = mgr.roomAt(anchorB);
+        RoomWorldManager.RuntimeRoom roomC = mgr.roomAt(anchorC);
+        h.assertTrue(roomA != null && roomA.status == RoomStatus.CLOSED && roomA.voxels.size() == 20,
+                "room A must be CLOSED with 20 voxels");
+        h.assertTrue(roomB != null && roomB.status == RoomStatus.CLOSED && roomB.voxels.size() == 20,
+                "room B must be CLOSED with 20 voxels");
+        h.assertTrue(roomC != null && roomC.status == RoomStatus.CLOSED && roomC.voxels.size() == 5,
+                "room C must be CLOSED with 5 voxels");
+        double plateG = MaterialClassifier.classify(
+                ModBlocks.CONDUCTIVE_PLATE.get().defaultBlockState()).tier().conductancePerFace();
+        h.assertTrue(roomA.scan.conductivePlateInteriorPositions().contains(plateVoxel)
+                        && roomB.scan.conductivePlateInteriorPositions().contains(plateVoxel)
+                        && roomC.scan.conductivePlateInteriorPositions().contains(plateVoxel),
+                "junction plate must be interior for all three rooms");
+        h.assertTrue(roomA.scan.conductivePlateExposedConductance() == 0.0,
+                "room A opposite face is room B, so its plate scanner charge must be 0");
+        h.assertTrue(roomB.scan.conductivePlateExposedConductance() == 0.0,
+                "room B opposite face is room A, so its plate scanner charge must be 0");
+        h.assertTrue(Math.abs(roomC.scan.conductivePlateExposedConductance() - plateG) < 1e-12,
+                "room C below plate must accumulate exactly one T4 face, got "
+                        + roomC.scan.conductivePlateExposedConductance());
+
+        SimParams params = mgr.params();
+        roomA.storedHeatU = roomA.scan.effectiveHeatCapacityU(params) * (110.0 - params.ambientTempC());
+        roomA.lastTempC = 110.0;
+        roomB.storedHeatU = roomB.scan.effectiveHeatCapacityU(params) * (30.0 - params.ambientTempC());
+        roomB.lastTempC = 30.0;
+        roomC.storedHeatU = roomC.scan.effectiveHeatCapacityU(params) * (80.0 - params.ambientTempC());
+        roomC.lastTempC = 80.0;
+        List<RoomWorldManager.RuntimeRoom> active = activeRooms(mgr);
+        h.assertTrue(active.size() == 3, "three active rooms expected, got " + active.size());
+        double[] caps = new double[3];
+        double[] stored = new double[3];
+        double[] env = new double[3];
+        for (int i = 0; i < 3; i++) {
+            RoomWorldManager.RuntimeRoom rr = active.get(i);
+            caps[i] = rr.scan.effectiveHeatCapacityU(params);
+            stored[i] = rr.storedHeatU;
+            env[i] = rr.scan.exposedConductance() - rr.scan.conductivePlateExposedConductance();
+        }
+        double share = plateG / 2.0;
+        ThermalNetworkSolver core = new ThermalNetworkSolver(params);
+        var expected = core.step(0.25, caps, stored, env, new double[]{0.0, 0.0, 0.0},
+                List.of(new ThermalEdge.ConductivePlate(0, 1, share),
+                        new ThermalEdge.ConductivePlate(0, 2, share)));
+        var overCounted = core.step(0.25, caps, stored,
+                new double[]{roomA.scan.exposedConductance(),
+                        roomB.scan.exposedConductance(),
+                        roomC.scan.exposedConductance()},
+                new double[]{0.0, 0.0, 0.0},
+                List.of(new ThermalEdge.ConductivePlate(0, 1, share),
+                        new ThermalEdge.ConductivePlate(0, 2, share)));
+        mgr.stepThermalNetwork(0.25);
+        int idxA = active.indexOf(roomA);
+        int idxB = active.indexOf(roomB);
+        int idxC = active.indexOf(roomC);
+        h.assertTrue(Math.abs(roomA.lastTempC - expected.endTempC()[idxA]) < 1e-9
+                        && Math.abs(roomB.lastTempC - expected.endTempC()[idxB]) < 1e-9
+                        && Math.abs(roomC.lastTempC - expected.endTempC()[idxC]) < 1e-9,
+                "junction plate step must match total conductance 0.24 once: got A=" + roomA.lastTempC
+                        + " B=" + roomB.lastTempC + " C=" + roomC.lastTempC);
+        h.assertTrue(Math.abs(roomC.lastTempC - overCounted.endTempC()[idxC]) > 1e-6
+                        || Math.abs(roomA.lastTempC - overCounted.endTempC()[idxA]) > 1e-6,
+                "junction plate must not total 0.48 (kept scanner charge + edge)");
+        mgr.loadFromSavedData(new SpaceIndustrySavedData());
+        h.succeed();
+    }
+
+    @GameTest(templateNamespace = SpaceIndustryMod.MOD_ID, template = TEMPLATE)
+    public static void multiFaceShellConductivePlateCountsEnvOnce(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        int ox = 1, oy = 1, oz = 1;
+        // Sealed 7x3x5 room (x=4..10, y=1..3, z=1..5) within shell x=3..11, y=0..4, z=0..6.
+        buildBrickShellRoom(h, ox, oy, oz, 3, 0, 0, 11, 4, 6);
+        // Internal wall stub at z=3, x=5..9, y=1..3 so the single room wraps
+        // around both ends and touches the plate on two opposite faces.
+        for (int x = 5; x <= 9; x++) {
+            for (int y = 1; y <= 3; y++) {
+                h.setBlock(rel(ox, oy, oz, x, y, 3), Blocks.BRICKS);
+            }
+        }
+        BlockPos plateRel = rel(ox, oy, oz, 7, 2, 3);
+        h.setBlock(plateRel, ModBlocks.CONDUCTIVE_PLATE.get().defaultBlockState());
+        BlockPos plateAbs = h.absolutePos(plateRel);
+        BlockPos anchor = h.absolutePos(rel(ox, oy, oz, 5, 1, 1));
+        VoxelPos plateVoxel = NeoForgeWorldView.toVoxelPos(plateAbs);
+        NeoForgeWorldView view = new NeoForgeWorldView(level);
+        h.assertTrue(view.getCellKind(plateVoxel) == CellKind.SOLID_WALL,
+                "stub plate must be SOLID_WALL via opposite structural W/E neighbours, got "
+                        + view.getCellKind(plateVoxel));
+
+        RoomWorldManager mgr = RoomWorldManager.get(level);
+        mgr.loadFromSavedData(new SpaceIndustrySavedData());
+        mgr.forceRescan(List.of(anchor));
+        RoomWorldManager.RuntimeRoom room = mgr.roomAt(anchor);
+        h.assertTrue(room != null && room.status == RoomStatus.CLOSED && room.voxels.size() == 90,
+                "wrapped room must be CLOSED with 90 voxels, got "
+                        + (room == null ? "null" : room.status + "/" + room.voxels.size()));
+        double plateG = MaterialClassifier.classify(
+                ModBlocks.CONDUCTIVE_PLATE.get().defaultBlockState()).tier().conductancePerFace();
+        h.assertTrue(room.scan.conductivePlateInteriorPositions().isEmpty()
+                        && room.scan.conductivePlateShellPositions().contains(plateVoxel),
+                "multi-face plate in a single wrapped room must be shell only");
+        h.assertTrue(Math.abs(room.scan.conductivePlateExposedConductance() - 2.0 * plateG) < 1e-12,
+                "scanner must accumulate both exposed faces (2*0.24), got "
+                        + room.scan.conductivePlateExposedConductance());
+        h.assertTrue(Math.abs(room.scan.conductivePlateFaceCharges().getOrDefault(plateVoxel, 0.0)
+                - 2.0 * plateG) < 1e-12,
+                "per-plate charge must track both faces");
+
+        SimParams params = mgr.params();
+        double cap = room.scan.effectiveHeatCapacityU(params);
+        room.storedHeatU = cap * (100.0 - params.ambientTempC());
+        room.lastTempC = 100.0;
+        double envOnce = room.scan.exposedConductance() - 2.0 * plateG + plateG;
+        ThermalNetworkSolver core = new ThermalNetworkSolver(params);
+        var expected = core.step(0.25, new double[]{cap}, new double[]{room.storedHeatU},
+                new double[]{envOnce}, new double[]{0.0}, List.of());
+        var overCounted = core.step(0.25, new double[]{cap}, new double[]{room.storedHeatU},
+                new double[]{room.scan.exposedConductance()}, new double[]{0.0}, List.of());
+        mgr.stepThermalNetwork(0.25);
+        h.assertTrue(Math.abs(room.lastTempC - expected.endTempC()[0]) < 1e-9,
+                "multi-face shell plate env conductance must count 0.24 once: got " + room.lastTempC
+                        + " expected " + expected.endTempC()[0]);
+        h.assertTrue(Math.abs(room.lastTempC - overCounted.endTempC()[0]) > 1e-6,
+                "multi-face shell plate must not count N*0.24 (0.48) to environment");
+        mgr.loadFromSavedData(new SpaceIndustrySavedData());
+        h.succeed();
+    }
+
+    // ------------------------------------------------------------------
+    // M2: interior corner component stays room voxel; wall chain seals room
+    // ------------------------------------------------------------------
+
+    @GameTest(templateNamespace = SpaceIndustryMod.MOD_ID, template = TEMPLATE)
+    public static void interiorCornerConductivePlateStaysInteriorVoxel(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        int ox = 1, oy = 1, oz = 2;
+        buildBrickShellRoom(h, ox, oy, oz, 0, 0, 0, 6, 4, 6);
+        // Interior corner cell touching perpendicular N (z=0) and W (x=0) walls.
+        BlockPos plateRel = rel(ox, oy, oz, 1, 2, 1);
+        h.setBlock(plateRel, ModBlocks.CONDUCTIVE_PLATE.get().defaultBlockState());
+        BlockPos plateAbs = h.absolutePos(plateRel);
+        VoxelPos plateVoxel = NeoForgeWorldView.toVoxelPos(plateAbs);
+        NeoForgeWorldView view = new NeoForgeWorldView(level);
+        h.assertTrue(view.getCellKind(plateVoxel) == CellKind.INTERIOR_DEVICE_OR_STORAGE,
+                "interior corner plate (perpendicular N+W walls) must stay INTERIOR_DEVICE_OR_STORAGE, got "
+                        + view.getCellKind(plateVoxel));
+
+        BlockPos anchor = h.absolutePos(rel(ox, oy, oz, 3, 1, 3));
+        RoomWorldManager mgr = RoomWorldManager.get(level);
+        mgr.loadFromSavedData(new SpaceIndustrySavedData());
+        mgr.forceRescan(List.of(anchor));
+        RoomWorldManager.RuntimeRoom room = mgr.roomAt(anchor);
+        h.assertTrue(room != null && room.status == RoomStatus.CLOSED,
+                "room with interior corner plate must stay CLOSED");
+        h.assertTrue(room.voxels.size() == 75 && room.voxels.contains(plateVoxel),
+                "interior corner plate must remain a room voxel (75 voxels), got " + room.voxels.size());
+        h.assertTrue(room.scan.conductivePlateInteriorPositions().isEmpty()
+                        && room.scan.conductivePlateShellPositions().isEmpty(),
+                "interior corner plate must belong to neither interior nor shell plate channel");
+        h.assertTrue(room.scan.conductivePlateExposedConductance() == 0.0
+                        && room.scan.conductivePlateFaceCharges().isEmpty(),
+                "interior corner plate must not leak any plate charge into exposedConductance");
+        double brickG = MaterialClassifier.classify(Blocks.BRICKS.defaultBlockState())
+                .tier().conductancePerFace();
+        h.assertTrue(room.scan.exposedFaces() == 110,
+                "5x3x5 room must expose 110 faces, got " + room.scan.exposedFaces());
+        h.assertTrue(Math.abs(room.scan.exposedConductance() - 110 * brickG) < 1e-9,
+                "interior corner plate must not change envelope conductance: got "
+                        + room.scan.exposedConductance() + " expected " + (110 * brickG));
+        mgr.loadFromSavedData(new SpaceIndustrySavedData());
+        h.succeed();
+    }
+
+    @GameTest(templateNamespace = SpaceIndustryMod.MOD_ID, template = TEMPLATE)
+    public static void threeBlockWallChainSealsRoomWithoutBreach(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        int ox = 1, oy = 1, oz = 2;
+        buildBrickShellRoom(h, ox, oy, oz, 0, 0, 0, 6, 4, 6);
+        // Replace three adjacent north-wall bricks with a horizontal component chain.
+        BlockPos evapLeftRel = rel(ox, oy, oz, 2, 2, 0);
+        BlockPos plateRel = rel(ox, oy, oz, 3, 2, 0);
+        BlockPos evapRightRel = rel(ox, oy, oz, 4, 2, 0);
+        h.setBlock(evapLeftRel, ModBlocks.EVAPORATOR_CASING.get().defaultBlockState());
+        h.setBlock(plateRel, ModBlocks.CONDUCTIVE_PLATE.get().defaultBlockState());
+        h.setBlock(evapRightRel, ModBlocks.EVAPORATOR_CASING.get().defaultBlockState());
+        NeoForgeWorldView view = new NeoForgeWorldView(level);
+        VoxelPos evapLeftVoxel = NeoForgeWorldView.toVoxelPos(h.absolutePos(evapLeftRel));
+        VoxelPos plateVoxel = NeoForgeWorldView.toVoxelPos(h.absolutePos(plateRel));
+        VoxelPos evapRightVoxel = NeoForgeWorldView.toVoxelPos(h.absolutePos(evapRightRel));
+        h.assertTrue(view.getCellKind(evapLeftVoxel) == CellKind.SOLID_WALL,
+                "chain evaporator (left) must be SOLID_WALL, got " + view.getCellKind(evapLeftVoxel));
+        h.assertTrue(view.getCellKind(plateVoxel) == CellKind.SOLID_WALL,
+                "chain conductive plate must be SOLID_WALL, got " + view.getCellKind(plateVoxel));
+        h.assertTrue(view.getCellKind(evapRightVoxel) == CellKind.SOLID_WALL,
+                "chain evaporator (right) must be SOLID_WALL, got " + view.getCellKind(evapRightVoxel));
+
+        BlockPos anchor = h.absolutePos(rel(ox, oy, oz, 3, 1, 3));
+        RoomWorldManager mgr = RoomWorldManager.get(level);
+        mgr.loadFromSavedData(new SpaceIndustrySavedData());
+        mgr.forceRescan(List.of(anchor));
+        RoomWorldManager.RuntimeRoom room = mgr.roomAt(anchor);
+        h.assertTrue(room != null && room.status == RoomStatus.CLOSED,
+                "3-block wall component chain must seal the room (no breach), got "
+                        + (room == null ? "null" : room.status));
+        h.assertTrue(room.voxels.size() == 75,
+                "3-block wall chain must stay outside room voxels (75 voxels expected), got "
+                        + room.voxels.size());
+        h.assertTrue(!room.voxels.contains(plateVoxel)
+                        && !room.voxels.contains(evapLeftVoxel)
+                        && !room.voxels.contains(evapRightVoxel),
+                "wall chain cells must not be room voxels");
+        double plateG = MaterialClassifier.classify(
+                ModBlocks.CONDUCTIVE_PLATE.get().defaultBlockState()).tier().conductancePerFace();
+        h.assertTrue(room.scan.conductivePlateShellPositions().contains(plateVoxel)
+                        && !room.scan.conductivePlateInteriorPositions().contains(plateVoxel),
+                "exterior chain plate must be shell, not interior");
+        h.assertTrue(Math.abs(room.scan.conductivePlateExposedConductance() - plateG) < 1e-12,
+                "exterior chain plate must charge exactly one T4 face, got "
+                        + room.scan.conductivePlateExposedConductance());
+        h.assertTrue(room.scan.evaporatorPositions().size() == 2,
+                "both wall-chain evaporators must be collected as room components, got "
+                        + room.scan.evaporatorPositions().size());
+        h.assertTrue(room.scan.exposedFaces() == 110,
+                "sealed 5x3x5 room must expose 110 faces, got " + room.scan.exposedFaces());
         mgr.loadFromSavedData(new SpaceIndustrySavedData());
         h.succeed();
     }

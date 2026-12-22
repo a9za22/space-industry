@@ -31,6 +31,16 @@ import java.util.TreeSet;
  * cell is owned by at most one CLOSED room (interior or single-owner boundary)
  * and the loop chamber cells are the union of those owning rooms' voxels.</p>
  *
+ * <p><strong>Connectivity contract (M3):</strong> components only form one
+ * loop when they are reachable through face-adjacent steam components. A
+ * single room that contains an evaporator and a condenser with an air gap
+ * between them (no contiguous component chain) yields <em>two half-loops</em>:
+ * the evaporator/piston/relief-valve half runs with {@code openExhaust = true}
+ * and no condenser, while the condenser-only half is an orphan with no
+ * evaporator. There is no implicit teleport bridge across air or rooms;
+ * bridging non-adjacent components requires a future steam pipe/adjacency
+ * source (Task 8/13).</p>
+ *
  * <p>Loop IDs are deterministic hashes of the component topology so an
  * unchanged rescan round-trips to identical descriptors and never bumps
  * generation.</p>

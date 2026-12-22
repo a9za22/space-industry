@@ -327,7 +327,9 @@ public final class RoomWorldManager {
             r.storedHeatU += heatU;
             r.lastTempC = r.computeTemp(params);
             savedData.addFuelHeat(heatU);
-            persistToSavedData();
+            // Persistence is throttled: the 5-tick thermal step calls
+            // persistToSavedData() after committing, so a burning firebox does
+            // not rebuild the persisted room/loop lists 20x per second.
         }
     }
 
@@ -799,16 +801,18 @@ public final class RoomWorldManager {
         }
         Map<VoxelPos, ConductivePlateAccounting> networkPlates =
                 ConductivePlateAccounting.classifyNetworkPlates(activeScans);
-        double plateFaceG = MaterialClassifier.classify(
+        double plateConductance = MaterialClassifier.classify(
                 ModBlocks.CONDUCTIVE_PLATE.get().defaultBlockState()).tier().conductancePerFace();
         for (int i = 0; i < n; i++) {
             RuntimeRoom rr = active.get(i);
             caps[i] = rr.scan.effectiveHeatCapacityU(params);
             storedBefore[i] = rr.storedHeatU;
-            // Strip the per-room plate face charges first; unique physical
-            // plates are re-routed once globally below.
-            double shellPlateFaces = rr.scan.conductivePlateShellPositions().size();
-            envG[i] = Math.max(0.0, rr.scan.exposedConductance() - shellPlateFaces * plateFaceG);
+            // F-2/O4 (H2): strip exactly the plate-face charges the scanner
+            // included in exposedConductance (corner/junction/multi-face
+            // included); routed plates are added back once globally below,
+            // unrouted interior plates keep their original scanner charge.
+            envG[i] = Math.max(0.0,
+                    rr.scan.exposedConductance() - rr.scan.conductivePlateExposedConductance());
         }
 
         // Map authoritative topology edges (DirectGrille / DuctLink / OpenSharedDoor)
@@ -827,8 +831,6 @@ public final class RoomWorldManager {
 
         // Route each unique physical plate to exactly one channel (interior
         // edge conductance or exterior shell conductance) at most once.
-        double plateConductance = MaterialClassifier.classify(
-                ModBlocks.CONDUCTIVE_PLATE.get().defaultBlockState()).tier().conductancePerFace();
         for (Map.Entry<VoxelPos, ConductivePlateAccounting> entry : networkPlates.entrySet()) {
             VoxelPos platePos = entry.getKey();
             ConductivePlateAccounting accounting = entry.getValue();
@@ -846,12 +848,23 @@ public final class RoomWorldManager {
             ConductivePlateAccounting.PlateSplit split = accounting.split(plateConductance);
             if (split.exteriorEnvConductanceUPerC() > 0.0) {
                 envG[bordering.get(0)] += split.exteriorEnvConductanceUPerC();
-            } else if (split.interiorConductanceUPerC() > 0.0 && bordering.size() >= 2) {
-                double share = split.interiorConductanceUPerC() / (bordering.size() - 1);
-                int first = bordering.get(0);
-                for (int k = 1; k < bordering.size(); k++) {
-                    activeEdges.add(new ThermalEdge.ConductivePlate(first, bordering.get(k), share));
-                    activeBindings.add(null);
+            } else if (split.interiorConductanceUPerC() > 0.0) {
+                if (bordering.size() >= 2) {
+                    double share = split.interiorConductanceUPerC() / (bordering.size() - 1);
+                    int first = bordering.get(0);
+                    for (int k = 1; k < bordering.size(); k++) {
+                        activeEdges.add(new ThermalEdge.ConductivePlate(first, bordering.get(k), share));
+                        activeBindings.add(null);
+                    }
+                } else {
+                    // Only one active room borders this interior plate (another
+                    // bordering room is frozen/suspended): no inter-room edge
+                    // can be added this step, so keep the active room's
+                    // original scanner charge instead of silently dropping it.
+                    int only = bordering.get(0);
+                    double scannerCharge = active.get(only).scan
+                            .conductivePlateFaceCharges().getOrDefault(platePos, 0.0);
+                    envG[only] += scannerCharge;
                 }
             }
         }

@@ -356,6 +356,10 @@ class T14SteamConservationAndStabilityTest {
                 new SteamBranchSpec("fallback", 0, 1, 0, 0.5, 1, false, 450.0, SteamWorkRegime.NORMAL));
         List<SteamLoopState> loops = new ArrayList<>(List.of(
                 loop("fallback", 10.0, 0.0, 0.5, 0.0, 250.0, 0.0, 4.0, 4.0)));
+        // Independent loop copies used to reproduce the accepted substeps and
+        // prove rpmTarget is their time-weighted average (not the final substep).
+        List<SteamLoopState> referenceLoops = new ArrayList<>(List.of(
+                loop("fallback", 10.0, 0.0, 0.5, 0.0, 250.0, 0.0, 4.0, 4.0)));
         // The branch references coldRoomIdx 1, so provide a second room.
         double[] twoCaps = {1.2, 1.2};
         double[] twoStored = storedFromTemps(twoCaps, 130.0, 30.0);
@@ -370,6 +374,40 @@ class T14SteamConservationAndStabilityTest {
         LoopStepMetrics m = result.loopMetrics().get("fallback");
         assertTrue(m.suOutput() > 0.0, "committed fallback must produce positive SU");
         assertTrue(m.rpmTarget() > 0.0, "committed fallback must report positive time-weighted RPM");
+
+        // Replay the same accepted substeps externally with dtSub = DT / nSub
+        // and verify the aggregated rpmTarget equals the time-weighted average.
+        int nSub = 1 << result.subsplitsUsed();
+        assertTrue(nSub >= 2, "fallback must split into at least two substeps, got " + nSub);
+        double dtSub = DT / nSub;
+        double[] refStored = twoStored.clone();
+        double weightedRpmSum = 0.0;
+        double weightedSuSum = 0.0;
+        double lastSubstepRpm = 0.0;
+        for (int s = 0; s < nSub; s++) {
+            SolverStepResult ref = solver.stepComponent(dtSub, new ComponentInput(
+                    simParams, twoCaps, refStored,
+                    new double[]{0.0, 0.0}, new double[]{0.0, 0.0},
+                    List.of(), branches, referenceLoops));
+            assertTrue(ref.committed(), "reference substep " + s + " must commit");
+            assertEquals(0, ref.subsplitsUsed(),
+                    "reference substep " + s + " should converge without further splits");
+            LoopStepMetrics refM = ref.loopMetrics().get("fallback");
+            weightedRpmSum += refM.rpmTarget();
+            weightedSuSum += refM.suOutput();
+            lastSubstepRpm = refM.rpmTarget();
+            refStored = ref.roomStoredHeatAfter();
+        }
+        double expectedWeightedRpm = weightedRpmSum / nSub;
+        assertEquals(expectedWeightedRpm, m.rpmTarget(), 1e-9,
+                "rpmTarget must equal the time-weighted average of accepted substeps");
+        assertEquals(weightedSuSum / nSub, m.suOutput(), 1e-9,
+                "suOutput must equal the time-weighted average of accepted substep SU");
+        assertTrue(Math.abs(m.rpmTarget() - lastSubstepRpm) > 1e-6,
+                "fixture must make final-substep RPM differ from the weighted average: final="
+                        + lastSubstepRpm + " weighted=" + m.rpmTarget());
+        assertTrue(Math.abs(m.rpmTarget() - expectedWeightedRpm) < Math.abs(m.rpmTarget() - lastSubstepRpm),
+                "weighted average must be closer to the aggregate than the final substep");
         assertEquals(SteamLoopState.computeBaseCapacity(m.suOutput(), m.rpmTarget()), m.baseCapacity(), 1e-12,
                 "baseCapacity must stay consistent with aggregated SU and rpmTarget");
         assertEquals((m.wMech() / DT) * params.kSuPerU(), m.suOutput(), 1e-9,

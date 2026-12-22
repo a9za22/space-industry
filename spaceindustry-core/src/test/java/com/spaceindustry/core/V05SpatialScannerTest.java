@@ -800,4 +800,60 @@ class V05SpatialScannerTest {
                 0, Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(),
                 Set.of(v3), Set.of(v3), Map.of()));
     }
+
+    @Test
+    void conductivePlateExposedConductanceAccumulatesExactFaceCharges() {
+        RoomScanner scanner = new RoomScanner(SimParams.defaults());
+        double faceG = MaterialTier.T1.conductancePerFace();
+
+        // 2-room corner plate: both perpendicular room faces charge one T1 face each.
+        VoxelPos cornerPlate = new VoxelPos(2, 2, 2);
+        InMemoryVoxelWorld cornerWorld = buildTwoRoomCornerPlateWorld(cornerPlate);
+        RoomScanner.ScanNetworkResult cornerNet = scanner.scanNetwork(cornerWorld,
+                List.of(new VoxelPos(1, 1, 2), new VoxelPos(2, 1, 1)));
+        assertEquals(2, cornerNet.rooms().size());
+        for (ScannedRoom room : cornerNet.rooms()) {
+            assertEquals(faceG, room.conductivePlateExposedConductance(), 1e-12,
+                    "corner room must accumulate exactly its plate face charge");
+            assertEquals(faceG, room.conductivePlateFaceCharges().get(cornerPlate), 1e-12);
+            assertTrue(room.conductivePlateFaceCharges().keySet().stream().allMatch(cornerPlate::equals));
+        }
+
+        // 3-room junction plate: only the room whose opposite face is a wall is charged.
+        VoxelPos junctionPlate = new VoxelPos(2, 2, 2);
+        InMemoryVoxelWorld junctionWorld = buildThreeRoomJunctionPlateWorld(junctionPlate);
+        VoxelPos seedA = new VoxelPos(1, 1, 2);
+        VoxelPos seedB = new VoxelPos(3, 1, 2);
+        VoxelPos seedC = new VoxelPos(2, 1, 1);
+        RoomScanner.ScanNetworkResult junctionNet = scanner.scanNetwork(junctionWorld,
+                List.of(seedA, seedB, seedC));
+        assertEquals(3, junctionNet.rooms().size());
+        assertEquals(0.0, junctionNet.roomContaining(seedA).conductivePlateExposedConductance(), 0.0);
+        assertEquals(0.0, junctionNet.roomContaining(seedB).conductivePlateExposedConductance(), 0.0);
+        ScannedRoom junctionC = junctionNet.roomContaining(seedC);
+        assertEquals(faceG, junctionC.conductivePlateExposedConductance(), 1e-12);
+        assertEquals(Map.of(junctionPlate, faceG), junctionC.conductivePlateFaceCharges());
+
+        // Legacy constructors default the new fields to 0.0 / empty map.
+        VoxelPos v = new VoxelPos(1, 1, 1);
+        ScannedRoom legacy13 = new ScannedRoom(
+                RoomStatus.CLOSED, Set.of(v), v, 6, 6, 0.48, 0, 0,
+                Map.of(), Map.of(), Set.of(), Set.of(), List.of());
+        assertEquals(0.0, legacy13.conductivePlateExposedConductance(), 0.0);
+        assertTrue(legacy13.conductivePlateFaceCharges().isEmpty());
+        ScannedRoom legacy24 = new ScannedRoom(
+                RoomStatus.CLOSED, Set.of(v), v, 6, 6, 0.48, 0, 0,
+                Map.of(), Map.of(), Set.of(), Set.of(), List.of(),
+                0, Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(),
+                Set.of(), Set.of(), Map.of());
+        assertEquals(0.0, legacy24.conductivePlateExposedConductance(), 0.0);
+        assertTrue(legacy24.conductivePlateFaceCharges().isEmpty());
+        ScannedRoom withDouble = new ScannedRoom(
+                RoomStatus.CLOSED, Set.of(v), v, 6, 6, 0.48, 0, 0,
+                Map.of(), Map.of(), Set.of(), Set.of(), List.of(),
+                0, Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(),
+                Set.of(), Set.of(), Map.of(), 0.24);
+        assertEquals(0.24, withDouble.conductivePlateExposedConductance(), 0.0);
+        assertTrue(withDouble.conductivePlateFaceCharges().isEmpty());
+    }
 }
