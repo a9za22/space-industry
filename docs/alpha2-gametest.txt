@@ -1,0 +1,77 @@
+T04 coal=1 iron=42.5 wheat=75.5 briquette=0.0 burn=0.0 flameout=80.5 (s, 0 = not observed)
+T04 coal=2 iron=42.25 wheat=75.25 briquette=103.75 burn=160.5 flameout=208.25 (s, 0 = not observed)
+T04 coal=3 iron=42.5 wheat=75.5 briquette=104.0 burn=160.75 flameout=0.0 (s, 0 = not observed)
+T05 recycle=false minute=1 iron=6 briquettes=0 coal_s=59.5 bio_s=0.0
+T05 recycle=false minute=10 iron=168 briquettes=13 coal_s=599.5 bio_s=0.0
+T05 recycle=false minute=11 iron=186 briquettes=14 coal_s=659.5 bio_s=0.0
+T05 recycle=false minute=12 iron=204 briquettes=16 coal_s=719.5 bio_s=0.0
+T05 recycle=false minute=13 iron=222 briquettes=17 coal_s=779.5 bio_s=0.0
+T05 recycle=false minute=14 iron=240 briquettes=19 coal_s=839.5 bio_s=0.0
+T05 recycle=false minute=15 iron=258 briquettes=20 coal_s=899.5 bio_s=0.0
+T05 recycle=false minute=16 iron=276 briquettes=22 coal_s=959.5 bio_s=0.0
+T05 recycle=false minute=17 iron=294 briquettes=23 coal_s=1019.5 bio_s=0.0
+T05 recycle=false minute=18 iron=312 briquettes=25 coal_s=1079.5 bio_s=0.0
+T05 recycle=false minute=19 iron=330 briquettes=26 coal_s=1139.5 bio_s=0.0
+T05 recycle=false minute=2 iron=24 briquettes=1 coal_s=119.5 bio_s=0.0
+T05 recycle=false minute=20 iron=348 briquettes=28 coal_s=1199.5 bio_s=0.0
+T05 recycle=false minute=21 iron=366 briquettes=29 coal_s=1259.5 bio_s=0.0
+T05 recycle=false minute=22 iron=384 briquettes=31 coal_s=1319.5 bio_s=0.0
+T05 recycle=false minute=23 iron=402 briquettes=32 coal_s=1379.5 bio_s=0.0
+T05 recycle=false minute=24 iron=420 briquettes=34 coal_s=1439.5 bio_s=0.0
+T05 recycle=false minute=25 iron=438 briquettes=35 coal_s=1499.5 bio_s=0.0
+T05 recycle=false minute=26 iron=456 briquettes=37 coal_s=1559.5 bio_s=0.0
+T05 recycle=false minute=27 iron=474 briquettes=38 coal_s=1619.5 bio_s=0.0
+T05 recycle=false minute=28 iron=492 briquettes=40 coal_s=1679.5 bio_s=0.0
+T05 recycle=false minute=29 iron=510 briquettes=41 coal_s=1739.5 bio_s=0.0
+T05 recycle=false minute=3 iron=42 briquettes=2 coal_s=179.5 bio_s=0.0
+T05 recycle=false minute=30 iron=528 briquettes=43 coal_s=1799.5 bio_s=0.0
+T05 recycle=false minute=4 iron=60 briquettes=4 coal_s=239.5 bio_s=0.0
+T05 recycle=false minute=5 iron=78 briquettes=5 coal_s=299.5 bio_s=0.0
+T05 recycle=false minute=6 iron=96 briquettes=7 coal_s=359.5 bio_s=0.0
+T05 recycle=false minute=7 iron=114 briquettes=8 coal_s=419.5 bio_s=0.0
+T05 recycle=false minute=8 iron=132 briquettes=10 coal_s=479.5 bio_s=0.0
+T05 recycle=false minute=9 iron=150 briquettes=11 coal_s=539.5 bio_s=0.0
+T05 recycle=true minute=1 iron=6 briquettes=0 coal_s=59.75 bio_s=0.0
+T05 recycle=true minute=10 iron=168 briquettes=13 coal_s=400.0 bio_s=199.75
+T05 recycle=true minute=11 iron=186 briquettes=14 coal_s=451.75 bio_s=208.0
+T05 recycle=true minute=12 iron=204 briquettes=16 coal_s=480.0 bio_s=239.75
+T05 recycle=true minute=13 iron=222 briquettes=17 coal_s=523.75 bio_s=256.0
+T05 recycle=true minute=14 iron=240 briquettes=19 coal_s=560.0 bio_s=279.75
+T05 recycle=true minute=15 iron=258 briquettes=20 coal_s=595.75 bio_s=304.0
+T05 recycle=true minute=16 iron=276 briquettes=22 coal_s=640.0 bio_s=319.75
+T05 recycle=true minute=17 iron=294 briquettes=23 coal_s=667.75 bio_s=352.0
+T05 recycle=true minute=18 iron=312 briquettes=25 coal_s=720.0 bio_s=359.75
+T05 recycle=true minute=19 iron=330 briquettes=26 coal_s=739.75 bio_s=400.0
+T05 recycle=true minute=2 iron=24 briquettes=1 coal_s=119.75 bio_s=0.0
+T05 recycle=true minute=20 iron=348 briquettes=28 coal_s=799.75 bio_s=400.0
+T05 recycle=true minute=21 iron=366 briquettes=29 coal_s=800.0 bio_s=459.75
+T05 recycle=true minute=22 iron=384 briquettes=31 coal_s=855.75 bio_s=464.0
+T05 recycle=true minute=23 iron=402 briquettes=32 coal_s=880.0 bio_s=499.75
+T05 recycle=true minute=24 iron=420 briquettes=34 coal_s=911.75 bio_s=528.0
+T05 recycle=true minute=25 iron=438 briquettes=35 coal_s=960.0 bio_s=539.75
+T05 recycle=true minute=26 iron=456 briquettes=37 coal_s=983.75 bio_s=576.0
+T05 recycle=true minute=27 iron=474 briquettes=38 coal_s=1040.0 bio_s=579.75
+T05 recycle=true minute=28 iron=492 briquettes=40 coal_s=1055.75 bio_s=624.0
+T05 recycle=true minute=29 iron=510 briquettes=41 coal_s=1115.75 bio_s=624.0
+T05 recycle=true minute=3 iron=42 briquettes=2 coal_s=160.0 bio_s=19.75
+T05 recycle=true minute=30 iron=528 briquettes=43 coal_s=1120.0 bio_s=679.75
+T05 recycle=true minute=4 iron=60 briquettes=4 coal_s=191.75 bio_s=48.0
+T05 recycle=true minute=5 iron=78 briquettes=5 coal_s=240.0 bio_s=59.75
+T05 recycle=true minute=6 iron=96 briquettes=7 coal_s=263.75 bio_s=96.0
+T05 recycle=true minute=7 iron=114 briquettes=8 coal_s=320.0 bio_s=99.75
+T05 recycle=true minute=8 iron=132 briquettes=10 coal_s=335.75 bio_s=144.0
+T05 recycle=true minute=9 iron=150 briquettes=11 coal_s=395.75 bio_s=144.0
+T06 opening=0 hot=125.52640228093179 greenhouse=20.0
+T06 opening=10 hot=103.78346725695648 greenhouse=31.61812720433646
+T06 opening=100 hot=66.83886146604064 greenhouse=48.96370937531381
+T06 opening=20 hot=82.13401855933111 greenhouse=35.147147352379456
+T06 opening=30 hot=75.98506692256551 greenhouse=37.83560562169201
+T06 opening=40 hot=71.91762817013434 greenhouse=39.84660243202952
+T06 opening=50 hot=69.64062979790992 greenhouse=41.6697986513251
+T06 opening=60 hot=68.84383623908651 greenhouse=43.62038011717857
+T06 opening=70 hot=68.23111257518752 greenhouse=45.41387912661671
+T06 opening=80 hot=67.59994620758116 greenhouse=46.57663140161101
+T06 opening=90 hot=67.24885480759448 greenhouse=48.02916453152235
+T13 30% mean=37.836 max=38.292 wait=59.50s peak=42.792 streak=0.00s qualified=false
+T13 40% mean=39.847 max=40.438 wait=42.25s peak=45.858 streak=71.00s qualified=true
+T13 50% mean=41.670 max=42.264 wait=56.25s peak=48.183 streak=83.50s qualified=false

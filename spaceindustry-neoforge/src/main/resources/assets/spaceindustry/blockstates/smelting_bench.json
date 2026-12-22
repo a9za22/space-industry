@@ -1,7 +1,6 @@
 {
   "variants": {
-    "": {
-      "model": "spaceindustry:block/smelting_bench"
-    }
+    "active=false": {"model": "spaceindustry:block/smelting_bench"},
+    "active=true": {"model": "spaceindustry:block/smelting_bench_active"}
   }
 }

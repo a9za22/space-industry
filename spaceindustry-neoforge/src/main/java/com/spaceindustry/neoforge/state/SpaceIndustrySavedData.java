@@ -41,6 +41,13 @@ public final class SpaceIndustrySavedData extends SavedData {
     private double totalEnvLoss;
     private double totalDuctLoss;
     private double totalInjectedHeat;
+    private double fuelHeat;
+    private double productionHeat;
+
+    public double fuelHeat() { return fuelHeat; }
+    public double productionHeat() { return productionHeat; }
+    public void addFuelHeat(double heat) { fuelHeat += heat; setDirty(); }
+    public void addProductionHeat(double heat) { productionHeat += heat; setDirty(); }
 
     public List<PersistedRoom> rooms() {
         return rooms;
@@ -104,6 +111,8 @@ public final class SpaceIndustrySavedData extends SavedData {
         tag.putDouble("envLoss", totalEnvLoss);
         tag.putDouble("ductLoss", totalDuctLoss);
         tag.putDouble("injectedHeat", totalInjectedHeat);
+        tag.putDouble("fuelHeat", fuelHeat);
+        tag.putDouble("productionHeat", productionHeat);
 
         ListTag list = new ListTag();
         for (PersistedRoom r : rooms) {
@@ -132,6 +141,8 @@ public final class SpaceIndustrySavedData extends SavedData {
         data.totalEnvLoss = tag.getDouble("envLoss");
         data.totalDuctLoss = tag.getDouble("ductLoss");
         data.totalInjectedHeat = tag.getDouble("injectedHeat");
+        data.fuelHeat = tag.getDouble("fuelHeat");
+        data.productionHeat = tag.getDouble("productionHeat");
 
         ListTag list = tag.getList("rooms", Tag.TAG_COMPOUND);
         for (int i = 0; i < list.size(); i++) {

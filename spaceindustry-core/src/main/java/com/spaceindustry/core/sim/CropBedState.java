@@ -42,7 +42,7 @@ public final class CropBedState {
         return wheatProduced;
     }
 
-    public void setProgressForTest(double progress) {
+    public void restorePlanted(double progress) {
         this.planted = true;
         this.progress = Math.max(0.0, Math.min(1.0, progress));
     }

@@ -1,0 +1,7 @@
+{
+  "parent": "spaceindustry:block/biomass_dryer",
+  "textures": {
+    "side": "spaceindustry:block/biomass_dryer_active",
+    "top": "spaceindustry:block/biomass_dryer_active_top"
+  }
+}

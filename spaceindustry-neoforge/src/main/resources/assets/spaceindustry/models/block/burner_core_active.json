@@ -1,0 +1,7 @@
+{
+  "parent": "spaceindustry:block/burner_core",
+  "textures": {
+    "side": "spaceindustry:block/burner_core_active",
+    "top": "spaceindustry:block/burner_core_active_top"
+  }
+}

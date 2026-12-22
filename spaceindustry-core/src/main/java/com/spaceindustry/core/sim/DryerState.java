@@ -18,6 +18,13 @@ public final class DryerState {
         this.params = params;
     }
 
+    public static DryerState resume(SimParams params, boolean locked, double progress) {
+        DryerState dryer = new DryerState(params);
+        dryer.locked = locked;
+        dryer.progress = locked ? Math.clamp(progress, 0.0, 1.0) : 0.0;
+        return dryer;
+    }
+
     public void setUnlimitedOutput(boolean unlimitedOutput) {
         this.unlimitedOutput = unlimitedOutput;
     }

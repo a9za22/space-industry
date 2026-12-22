@@ -6,5 +6,6 @@
   "block.spaceindustry.biomass_dryer": "生物质烘干台",
   "block.spaceindustry.heat_grille": "换热格栅",
   "block.spaceindustry.thermal_duct": "导热风管",
+  "item.spaceindustry.biomass_briquette": "压缩生物质燃料",
   "item.spaceindustry.engineering_analyzer": "工程分析仪"
 }

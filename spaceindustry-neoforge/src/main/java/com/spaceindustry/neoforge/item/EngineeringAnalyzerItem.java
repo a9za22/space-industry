@@ -1,7 +1,6 @@
 package com.spaceindustry.neoforge.item;
 
 import com.spaceindustry.neoforge.state.RoomWorldManager;
-import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
@@ -37,14 +36,8 @@ public class EngineeringAnalyzerItem extends Item {
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
         if (!level.isClientSide && level instanceof ServerLevel serverLevel && player != null) {
-            BlockPos clicked = context.getClickedPos();
             RoomWorldManager mgr = RoomWorldManager.get(serverLevel);
-            BlockPos inspectPos = mgr.grilleFlowAt(clicked) != null ? clicked : clicked.relative(context.getClickedFace());
-            // If clicked a machine directly, inspect that block
-            if (mgr.roomAt(clicked) != null) {
-                inspectPos = clicked;
-            }
-            List<String> report = mgr.buildAnalyzerReport(inspectPos);
+            List<String> report = mgr.buildAnalyzerReport(context.getClickedPos(), context.getClickedFace());
             for (String line : report) {
                 player.displayClientMessage(Component.literal(line), false);
             }

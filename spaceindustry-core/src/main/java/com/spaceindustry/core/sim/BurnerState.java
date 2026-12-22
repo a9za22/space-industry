@@ -94,6 +94,10 @@ public final class BurnerState {
         return briquetteBuffer;
     }
 
+    public void setBriquetteBuffer(int count) {
+        briquetteBuffer = Math.max(0, count);
+    }
+
     public FuelType activeFuel() {
         return activeFuel;
     }

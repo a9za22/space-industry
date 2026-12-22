@@ -9,6 +9,7 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 
 public final class ModItems {
     public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(SpaceIndustryMod.MOD_ID);
+    public static final DeferredItem<Item> BIOMASS_BRIQUETTE = ITEMS.registerSimpleItem("biomass_briquette");
 
     public static final DeferredItem<BlockItem> BURNER_CORE = ITEMS.registerSimpleBlockItem(ModBlocks.BURNER_CORE);
     public static final DeferredItem<BlockItem> SMELTING_BENCH = ITEMS.registerSimpleBlockItem(ModBlocks.SMELTING_BENCH);

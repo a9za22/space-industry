@@ -1,7 +1,6 @@
 {
   "variants": {
-    "": {
-      "model": "spaceindustry:block/burner_core"
-    }
+    "active=false": {"model": "spaceindustry:block/burner_core"},
+    "active=true": {"model": "spaceindustry:block/burner_core_active"}
   }
 }

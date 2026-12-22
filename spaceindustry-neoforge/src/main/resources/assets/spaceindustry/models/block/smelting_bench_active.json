@@ -1,0 +1,7 @@
+{
+  "parent": "spaceindustry:block/smelting_bench",
+  "textures": {
+    "side": "spaceindustry:block/smelting_bench_active",
+    "top": "spaceindustry:block/smelting_bench_active_top"
+  }
+}

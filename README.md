@@ -4,6 +4,20 @@ Minecraft 1.21.1 · NeoForge · Java 21 独立工业模组。
 
 让建筑成为机器，让玩家亲手找出工厂失衡的原因。
 
+炉芯把热量送进冶炼房，隔墙格栅再把余热送给温室。房间大小、围护材料和天窗位置决定热量去哪、能留多久，以及两间房能否同时工作。即使设备完全一样，改一段屋顶或改变两间房的连接也会改变生产表现。
+
+## 试玩《第一炉》 · 0.4.0-alpha.3
+
+将 `spaceindustry-neoforge/build/libs/spaceindustry-0.4.0-alpha.3.jar` 放进 Minecraft 1.21.1、NeoForge 21.1.268 测试实例的 `mods` 目录。只保留一个版本。可在允许命令的超平坦新世界找空地，执行 `/firstfire build`，到东侧西门外的北桶取物资。
+
+[开局与补给命令](docs/第一炉.md) · [设备图鉴](docs/machines-v04.png) · [服务端实测](docs/阶段2实测.md)
+
+第一轮先用分析仪观察两间房，调格栅并试一次建筑改造。小麦压块回炉可以在两间房稳定后再接。
+
+![初燃设备运行和停机对照](docs/machines-v04.png)
+
+图鉴由 [MachineArt.java](tools/MachineArt.java) 和方块模型共用几何数据生成。需重新生成资源时，在仓库根目录用 JDK 21 运行 `java tools/MachineArt.java`。该操作会重写四台设备、压块的模型贴图与图鉴。
+
 ## 模块结构
 
 - `spaceindustry-core`：纯 Java 21 核心库（零 Minecraft/NeoForge 依赖），负责空间抽象、房间扫描、隐式热网络求解、燃料循环、生产结算、守恒账本与模型基准测试。
@@ -26,6 +40,6 @@ $env:Path = "$env:JAVA_HOME_21\bin;$env:Path"
 # 阶段 0：纯 Java 核心测试（T01-T06, T09, T11-T13）
 .\gradlew.bat :spaceindustry-core:test
 
-# 阶段 1：NeoForge GameTest 与模组打包
+# 阶段 1–2：NeoForge GameTest 与模组打包
 .\gradlew.bat :spaceindustry-neoforge:runGameTestServer :spaceindustry-neoforge:build
 ```

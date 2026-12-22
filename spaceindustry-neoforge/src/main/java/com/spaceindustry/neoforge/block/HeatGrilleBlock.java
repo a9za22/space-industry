@@ -40,6 +40,7 @@ public class HeatGrilleBlock extends Block {
 
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
+        if (!player.getMainHandItem().isEmpty()) return InteractionResult.PASS;
         int current = state.getValue(OPENING);
         int next = player.isShiftKeyDown() ? Math.max(0, current - 1) : Math.min(10, current + 1);
         if (!level.isClientSide && level instanceof ServerLevel serverLevel) {

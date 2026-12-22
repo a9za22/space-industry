@@ -17,11 +17,15 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.Container;
+import net.minecraft.world.WorldlyContainer;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -105,6 +109,127 @@ public final class SpaceIndustryGameTests {
         helper.setBlock(new BlockPos(ox + 7, oy + 3, oz + 5), Blocks.HOPPER.defaultBlockState().setValue(HopperBlock.FACING, Direction.NORTH));
         helper.setBlock(new BlockPos(ox + 7, oy + 2, oz + 3), ModBlocks.BIOMASS_DRYER.get());
         helper.setBlock(new BlockPos(ox + 7, oy + 1, oz + 3), Blocks.HOPPER.defaultBlockState().setValue(HopperBlock.FACING, Direction.WEST));
+    }
+
+    @GameTest(batch = "accelerated", templateNamespace = SpaceIndustryMod.MOD_ID, template = "empty_16x10x16", timeoutTicks = 180)
+    public static void realHopperProduction(GameTestHelper helper) {
+        buildSection7(helper, 1, 1, 2);
+        ServerLevel level = helper.getLevel();
+        BlockPos base = helper.absolutePos(new BlockPos(1, 1, 2));
+        BlockPos fire = base.offset(5, 1, 3);
+        BlockPos dryer = base.offset(7, 2, 3);
+        RoomWorldManager mgr = RoomWorldManager.get(level);
+        mgr.forceRescan(List.of(fire, dryer));
+        for (BlockPos pos : List.of(fire, dryer, base.offset(2, 2, 2), base.offset(8, 4, 1))) {
+            helper.assertTrue(level.getBlockEntity(pos) instanceof WorldlyContainer, "设备必须有真实分面库存 " + pos);
+        }
+        Container ore = (Container) level.getBlockEntity(base.offset(2, 4, 2));
+        Container fuel = (Container) level.getBlockEntity(base.offset(5, 3, 3));
+        Container output = (Container) level.getBlockEntity(base.offset(3, 1, 2));
+        ore.setItem(0, new ItemStack(Items.RAW_IRON, 2));
+        fuel.setItem(0, new ItemStack(Items.COAL, 2));
+        for (int x = 8; x <= 9; x++) {
+            for (int z : new int[]{1, 5}) {
+                if (level.getBlockEntity(base.offset(x, 4, z)) instanceof WorldlyContainer bed) {
+                    bed.setItem(0, new ItemStack(Items.WHEAT_SEEDS));
+                }
+            }
+        }
+        helper.runAfterDelay(35, () -> {
+            helper.assertTrue(ore.isEmpty() && fuel.isEmpty(), "进料漏斗未工作");
+            for (int i = 0; i < 420; i++) mgr.stepThermalNetwork(0.25);
+            helper.assertTrue(mgr.roomAt(fire).lastTempC > 62, "炉芯没有加热冶炼室");
+        });
+        helper.runAfterDelay(110, () -> {
+            helper.assertTrue(output.countItem(Items.IRON_INGOT) == 3, "两份原铁应交付三锭到成品桶");
+            for (int i = 0; i < 136; i++) mgr.stepThermalNetwork(0.25);
+            // Let vanilla hoppers carry the actual product across the wall.
+        });
+        helper.runAfterDelay(155, () -> {
+            helper.assertTrue(((Container) level.getBlockEntity(fire)).getItem(1).is(ModItems.BIOMASS_BRIQUETTE.get()), "压块未穿墙回炉");
+            for (int i = 0; i < 90; i++) mgr.stepThermalNetwork(0.25);
+            helper.assertTrue(level.getBlockEntity(fire).saveWithoutMetadata(level.registryAccess()).getDouble("BioSeconds") > 0, "压块未实际接火");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(templateNamespace = SpaceIndustryMod.MOD_ID, template = "empty_16x10x16")
+    public static void unloadedFactorySurvivesRemoteRescan(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        RoomWorldManager mgr = RoomWorldManager.get(level);
+        var snapshot = SpaceIndustrySavedData.load(mgr.savedData().save(new CompoundTag(), level.registryAccess()), level.registryAccess());
+        BlockPos remote = h.absolutePos(new BlockPos(4000, 2, 4000));
+        h.assertTrue(!level.isLoaded(remote), "Expected unloaded test chunk");
+        var anchor = NeoForgeWorldView.toVoxelPos(remote);
+        snapshot.rooms().add(new SpaceIndustrySavedData.PersistedRoom("offline", RoomStatus.PENDING_UNLOADED,
+                120, 0.24, anchor, java.util.Set.of(anchor), true));
+        mgr.loadFromSavedData(snapshot);
+        mgr.forceRescan(List.of());
+        var room = mgr.roomAt(remote);
+        h.assertTrue(room != null && room.frozen && room.storedHeatU == 120 && room.anchor.equals(anchor),
+                "Unloaded factory lost its anchor or stored heat");
+        h.assertTrue(!level.isLoaded(remote), "Must not force a chunk load");
+        snapshot.rooms().removeLast();
+        mgr.loadFromSavedData(snapshot);
+        mgr.forceRescan(List.of());
+        h.succeed();
+    }
+
+    @GameTest(templateNamespace = SpaceIndustryMod.MOD_ID, template = "empty_16x10x16")
+    public static void machineLoot(GameTestHelper h) {
+        BlockPos pos = h.absolutePos(new BlockPos(2, 2, 2));
+        for (Block block : List.of(ModBlocks.BURNER_CORE.get(), ModBlocks.SMELTING_BENCH.get(),
+                ModBlocks.BIOMASS_DRYER.get(), ModBlocks.CROP_BED.get(), ModBlocks.HEAT_GRILLE.get(), ModBlocks.THERMAL_DUCT.get())) {
+            var drops = Block.getDrops(block.defaultBlockState(), h.getLevel(), pos, null);
+            h.assertTrue(drops.size() == 1 && drops.getFirst().is(block.asItem()), "Missing block drop " + block);
+        }
+        h.succeed();
+    }
+
+    @GameTest(templateNamespace = SpaceIndustryMod.MOD_ID, template = "empty_16x10x16")
+    public static void inventoryAndFuelReload(GameTestHelper h) {
+        buildSection7(h, 1, 1, 2);
+        ServerLevel level = h.getLevel();
+        BlockPos bench = h.absolutePos(new BlockPos(3, 3, 4));
+        BlockPos fire = h.absolutePos(new BlockPos(6, 2, 5));
+        RoomWorldManager mgr = RoomWorldManager.get(level);
+        mgr.forceRescan(List.of(fire));
+        var machine = (WorldlyContainer) level.getBlockEntity(bench);
+        var burner = (WorldlyContainer) level.getBlockEntity(fire);
+        Player player = h.makeMockPlayer(GameType.SURVIVAL);
+        var hit = new BlockHitResult(bench.getCenter(), Direction.NORTH, bench, false);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.RAW_IRON, 2));
+        level.getBlockState(bench).useItemOn(player.getMainHandItem(), level, player, InteractionHand.MAIN_HAND, hit);
+        h.assertTrue(player.getMainHandItem().isEmpty() && machine.countItem(Items.RAW_IRON) == 2, "Hand deposit");
+        machine.setItem(1, new ItemStack(Items.IRON_INGOT, 62));
+        burner.setItem(0, new ItemStack(Items.COAL));
+        mgr.injectHeat(fire, 6000);
+        mgr.stepThermalNetwork(.25);
+        h.assertTrue(machine.countItem(Items.RAW_IRON) == 2, "Output cannot fit batch");
+        machine.removeItem(1, 62);
+        mgr.stepThermalNetwork(.25);
+        h.assertTrue(machine.isEmpty(), "Locked ore must not be accessible");
+        var tags = level.registryAccess();
+        var benchTag = level.getBlockEntity(bench).saveWithoutMetadata(tags);
+        var burnerTag = level.getBlockEntity(fire).saveWithoutMetadata(tags);
+        h.assertTrue(benchTag.contains("Locked") && benchTag.getDouble("Progress") > 0, "Missing batch");
+        assertNear(h, burnerTag.getDouble("Remaining"), 79.5, 1e-6, "Remaining fuel");
+        double stored = mgr.roomAt(fire).storedHeatU;
+        var reloaded = SpaceIndustrySavedData.load(mgr.savedData().save(new CompoundTag(), tags), tags);
+        mgr.loadFromSavedData(reloaded);
+        level.getBlockEntity(bench).loadWithComponents(benchTag, tags);
+        level.getBlockEntity(fire).loadWithComponents(burnerTag, tags);
+        h.assertTrue(!burner.canPlaceItemThroughFace(0, new ItemStack(Items.COAL), Direction.UP), "Unverified I/O");
+        mgr.stepThermalNetwork(.25);
+        mgr.forceRescan(List.of(fire));
+        assertNear(h, mgr.roomAt(fire).storedHeatU, stored, 1e-6, "Reloaded stored heat");
+        for (int i = 0; i < 80; i++) mgr.stepThermalNetwork(.25);
+        assertNear(h, level.getBlockEntity(fire).saveWithoutMetadata(tags).getDouble("Remaining"), 59.5, 1e-6, "No offline burn");
+        level.getBlockState(bench).useWithoutItem(level, player, hit);
+        h.assertTrue(player.getInventory().countItem(Items.IRON_INGOT) == 3 && machine.removeItem(1, 1).isEmpty(),
+                "Hand collection must leave nothing for simultaneous hopper pull");
+        h.assertTrue(mgr.maxSubstepResidualPerSec() < .01, "Production heat imbalance");
+        h.succeed();
     }
 
     private static void assertNear(GameTestHelper helper, double actual, double expected, double eps, String msg) {
@@ -348,6 +473,9 @@ public final class SpaceIndustryGameTests {
         helper.assertTrue(toggled, "Heat-flow view toggle must switch on");
 
         // Sneak-right-click decrements grille down and clamps at 0
+        helper.getLevel().getBlockState(grilleAbs).useWithoutItem(helper.getLevel(), player, hit);
+        helper.assertTrue(helper.getBlockState(grilleRel).getValue(HeatGrilleBlock.OPENING) == 10, "Analyzer must not adjust grille");
+        player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
         for (int i = 0; i < 12; i++) {
             helper.getLevel().getBlockState(grilleAbs).useWithoutItem(helper.getLevel(), player, hit);
         }

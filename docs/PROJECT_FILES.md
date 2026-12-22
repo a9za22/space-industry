@@ -1,0 +1,73 @@
+# 《空间工业：初燃》项目文件清单
+
+更新日期：2026-12-22　｜　当前交付版本：`0.4.0-alpha.2`（Minecraft `1.21.1` · NeoForge `21.1.268` · Java `21`）
+
+---
+
+## 一、成品交付目录（对外试玩 / 安装唯一入口）
+
+路径：`release/v0.4.0-alpha.2/`
+
+| 文件 | 大小 | 说明 |
+| --- | ---: | --- |
+| [release/v0.4.0-alpha.2/spaceindustry-0.4.0-alpha.2.jar](../release/v0.4.0-alpha.2/spaceindustry-0.4.0-alpha.2.jar) | `242,455 B` | 独立安装包，SHA-256：`6c3b54afb6a5e93036f76f7dbadd07c9c58eaf74f1d9451b249882d2207909f5` |
+| [release/v0.4.0-alpha.2/INSTALL.md](../release/v0.4.0-alpha.2/INSTALL.md) | — | 安装步骤、运行环境与快速开局指引 |
+| [release/v0.4.0-alpha.2/SHA256SUMS.txt](../release/v0.4.0-alpha.2/SHA256SUMS.txt) | — | 交付目录全文件 SHA-256 校验清单 |
+| [release/v0.4.0-alpha.2/docs/第一炉.md](../release/v0.4.0-alpha.2/docs/第一炉.md) | `4,080 B` | 试玩与观察员命令手册 |
+| [release/v0.4.0-alpha.2/docs/machines-v04.png](../release/v0.4.0-alpha.2/docs/machines-v04.png) | `256,615 B` | 四台设备运行与停机状态图鉴 |
+| [release/v0.4.0-alpha.2/docs/阶段2实测.md](../release/v0.4.0-alpha.2/docs/阶段2实测.md) | `3,830 B` | 阶段 2 服务端实测报告 |
+| [release/v0.4.0-alpha.2/docs/alpha2-gametest.txt](../release/v0.4.0-alpha.2/docs/alpha2-gametest.txt) | `5,792 B` | 29 项 GameTest 原始指标日志 |
+| [release/v0.4.0-alpha.2/docs/空间工业_初燃_Demo_v0.4_方案.md](../release/v0.4.0-alpha.2/docs/空间工业_初燃_Demo_v0.4_方案.md) | `51,027 B` | Demo v0.4 设计评审基线副本 |
+
+> 注意：`spaceindustry-neoforge/build/libs/` 中同时留有 `0.4.0-alpha.1` 旧包与 `0.4.0-alpha.2` 当前包，实装与分发请统一使用 `release/v0.4.0-alpha.2/`。
+
+---
+
+## 二、源码、工具与构建配置
+
+### 根配置与说明
+- [README.md](../README.md) — 项目总览、构建与试玩入口
+- [settings.gradle](../settings.gradle) — 双模块声明（`spaceindustry-core`、`spaceindustry-neoforge`）
+- [build.gradle](../build.gradle) — 子项目统一 Java 21 / UTF-8 编译配置
+- [gradle.properties](../gradle.properties) — 版本号、NeoForge/Parchment、`COMPAT` 编码与 `moddev_disable_recompilation` 配置
+- [gradlew](../gradlew)、[gradlew.bat](../gradlew.bat)、[gradle/wrapper/gradle-wrapper.properties](../gradle/wrapper/gradle-wrapper.properties) — Gradle `9.2.1` Wrapper
+
+### 核心与适配模块
+- [spaceindustry-core/build.gradle](../spaceindustry-core/build.gradle) — 纯 Java 21 仿真与空间核模块（零 MC/NeoForge 依赖，含 10 组 / 33 项 JUnit 5 单测）
+- [spaceindustry-neoforge/build.gradle](../spaceindustry-neoforge/build.gradle) — MC `1.21.1` / NeoForge `21.1.268` 适配层构建脚本（方块/方块实体、分析仪、事件、`SavedData`、`demo/` 试玩命令与 29 项 GameTest、模型/贴图/语言/战利品表）
+- [spaceindustry-neoforge/src/main/templates/META-INF/neoforge.mods.toml](../spaceindustry-neoforge/src/main/templates/META-INF/neoforge.mods.toml) — 模组元数据模板
+- [spaceindustry-neoforge/src/main/java/com/spaceindustry/neoforge/SpaceIndustryMod.java](../spaceindustry-neoforge/src/main/java/com/spaceindustry/neoforge/SpaceIndustryMod.java) — 模组主入口
+
+### 资源生成工具
+- [tools/MachineArt.java](../tools/MachineArt.java) — 四台设备（炉芯/冶炼台/苗床/烘干台）、压块贴图/模型与图鉴生成器
+
+---
+
+## 三、项目文档（`docs/`）
+
+- [空间工业_初燃_Demo_v0.4_方案.md](空间工业_初燃_Demo_v0.4_方案.md) — Demo v0.4 完整设计方案基线
+- [第一炉.md](第一炉.md) — 《第一炉》开局与观察员操作手册
+- [阶段2实测.md](阶段2实测.md) — 阶段 2 服务端实测报告（T04/T05/T06/T13）
+- [alpha2-gametest.txt](alpha2-gametest.txt) — 阶段 2 原始 GameTest 指标输出
+- [machines-v04.png](machines-v04.png) — 设备运行/停机状态对照图鉴
+- [superpowers/plans/2026-12-22-first-fire.md](superpowers/plans/2026-12-22-first-fire.md) — 阶段 2 实施记录
+- [PROJECT_FILES.md](PROJECT_FILES.md) — 本文（全项目文件清单）
+
+---
+
+## 四、历史审计与仿真基线（保持原路径，兼容知识库引用）
+
+- [空间工业_初燃_Demo_v0.2_审计.md](../空间工业_初燃_Demo_v0.2_审计.md) — Demo v0.2 审计
+- [空间工业_初燃_Demo_v0.3_审计.md](../空间工业_初燃_Demo_v0.3_审计.md) — Demo v0.3 审计
+- [仿真/sim_v03.py](../仿真/sim_v03.py) — v0.3 双房逐子步离线仿真脚本
+- [仿真/verify_v04.py](../仿真/verify_v04.py) — v0.4 候选参数整套预演脚本
+
+> 外部只读原稿（不在本仓库内，未移动）：`D:\空间工业_初燃_Demo_v0.1_方案.md`、`D:\空间工业_初燃_Demo_v0.2_方案.md`、`D:\空间工业_初燃_Demo_v0.3_方案.md`、`D:\空间工业_初燃_Demo_v0.4_方案.md`。
+
+---
+
+## 五、构建输出与运行临时目录（Git 已忽略）
+
+- `spaceindustry-neoforge/build/libs/` — 原始模组构建输出（当前并存 `spaceindustry-0.4.0-alpha.1.jar` 旧包与 `spaceindustry-0.4.0-alpha.2.jar` 当前包）
+- `spaceindustry-core/build/libs/` — 核心模块 JAR（`spaceindustry-core-0.4.0-alpha.1.jar`、`spaceindustry-core-0.4.0-alpha.2.jar`）
+- `.gradle/`、`build/`、`spaceindustry-neoforge/run/` — Gradle 缓存、构建中间产物与 GameTest 运行时存档/日志

@@ -1,7 +1,6 @@
 {
   "variants": {
-    "": {
-      "model": "spaceindustry:block/crop_bed"
-    }
+    "active=false": {"model": "spaceindustry:block/crop_bed"},
+    "active=true": {"model": "spaceindustry:block/crop_bed_active"}
   }
 }

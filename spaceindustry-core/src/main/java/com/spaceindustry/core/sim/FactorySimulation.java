@@ -101,7 +101,7 @@ public final class FactorySimulation {
         }
         for (int i = 0; i < nBeds; i++) {
             CropBedState bed = new CropBedState(params, true);
-            bed.setProgressForTest(staggerBeds ? ((double) i / nBeds) : 0.0);
+            bed.restorePlanted(staggerBeds ? ((double) i / nBeds) : 0.0);
             beds.add(bed);
         }
         for (int i = 0; i < nDryers; i++) {

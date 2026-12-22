@@ -21,6 +21,7 @@ public final class ModCreativeTabs {
                         output.accept(ModItems.SMELTING_BENCH.get());
                         output.accept(ModItems.CROP_BED.get());
                         output.accept(ModItems.BIOMASS_DRYER.get());
+                        output.accept(ModItems.BIOMASS_BRIQUETTE.get());
                         output.accept(ModItems.HEAT_GRILLE.get());
                         output.accept(ModItems.THERMAL_DUCT.get());
                         output.accept(ModItems.ENGINEERING_ANALYZER.get());
