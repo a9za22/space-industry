@@ -38,8 +38,9 @@ class T14SteamConservationAndStabilityTest {
         ComponentThermalSteamSolver solver = new ComponentThermalSteamSolver();
         SimParams params = SimParams.defaults();
 
-        // Hot single voxel: C = 1.2 U/C, two competing evaporator branches K = 3.0 each
-        // (K_total = 6.0 > C/dt = 4.8), so an explicit update would overshoot below T_sat.
+        // Hot single voxel: C = 1.2 U/C, two competing evaporator branches
+        // K = 4.0 each (kEvap 4.0 * plateArea 1.0), K_total = 8.0 > C/dt = 4.8,
+        // so an explicit update would overshoot below T_sat.
         double[] capsHot = {1.2};
         double[] storedHot = storedFromTemps(capsHot, 110.0);
         double[] envHot = {0.0};
@@ -63,15 +64,17 @@ class T14SteamConservationAndStabilityTest {
         assertTrue(plantMassResidualKg(hotBefore, hotLoops, rHot) < 0.01);
         assertLoopResiduals(hotBefore, hotLoops, rHot, DT);
 
-        // Cold single voxel: C = 1.2 U/C, two competing condenser branches K = 3.0 each
-        // (K_total = 6.0 > C/dt = 4.8), so an explicit update would overshoot above T_cond.
+        // Cold single voxel: C = 1.2 U/C, two competing condenser branches
+        // K = 3.0 each (kCond 1.5 * condenserPipes 2), K_total = 6.0 > C/dt = 4.8,
+        // so an explicit update would overshoot above T_cond_sat. The bound below is
+        // the pinned brief literal (100 C), stricter than the calibrated T_cond_sat.
         double[] capsCold = {1.2};
         double[] storedCold = storedFromTemps(capsCold, 40.0);
         double[] envCold = {0.0};
         double[] explicitCold = {0.0};
         List<SteamBranchSpec> coldBranches = List.of(
-                new SteamBranchSpec("comp-cold-a", -1, 0, -1, 0.0, 1, false, 450.0, SteamWorkRegime.NORMAL),
-                new SteamBranchSpec("comp-cold-b", -1, 0, -1, 0.0, 1, false, 450.0, SteamWorkRegime.NORMAL));
+                new SteamBranchSpec("comp-cold-a", -1, 0, -1, 0.0, 2, false, 450.0, SteamWorkRegime.NORMAL),
+                new SteamBranchSpec("comp-cold-b", -1, 0, -1, 0.0, 2, false, 450.0, SteamWorkRegime.NORMAL));
         List<SteamLoopState> coldLoops = new ArrayList<>(List.of(
                 loop("comp-cold-a", 0.0, 0.0, 0.0, 1.0, 0.0, 500.0, 4.0, 4.0),
                 loop("comp-cold-b", 0.0, 0.0, 0.0, 1.0, 0.0, 500.0, 4.0, 4.0)));
@@ -82,7 +85,7 @@ class T14SteamConservationAndStabilityTest {
         assertFalse(rCold.solverFault());
         double tempCold = rCold.roomEndTempC()[0];
         assertTrue(tempCold >= 40.0 - 1e-9, "cold voxel should not cool below its start: " + tempCold);
-        assertTrue(tempCold <= 100.0, "cold voxel heated past T_cond: " + tempCold);
+        assertTrue(tempCold <= 100.0, "cold voxel heated past T_cond_sat: " + tempCold);
         assertTrue(tempCold >= 0.0, "negative temperature");
         assertTrue(plantHeatResidualPerSec(rCold, storedCold, explicitCold, coldBefore, coldLoops, DT) < 0.01);
         assertTrue(plantMassResidualKg(coldBefore, coldLoops, rCold) < 0.01);

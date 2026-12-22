@@ -3,14 +3,21 @@ package com.spaceindustry.core;
 import com.spaceindustry.core.config.SimParams;
 import com.spaceindustry.core.sim.BurnerState;
 import com.spaceindustry.core.sim.FuelType;
+import com.spaceindustry.core.steam.ComponentThermalSteamSolver;
+import com.spaceindustry.core.steam.ComponentThermalSteamSolver.ComponentInput;
 import com.spaceindustry.core.steam.FireboxGrateState;
 import com.spaceindustry.core.steam.FluidPortDirection;
+import com.spaceindustry.core.steam.SolverStepResult;
+import com.spaceindustry.core.steam.SolverStepResult.LoopStepMetrics;
+import com.spaceindustry.core.steam.SteamBranchSpec;
 import com.spaceindustry.core.steam.SteamFluidPortController;
 import com.spaceindustry.core.steam.SteamLoopState;
+import com.spaceindustry.core.steam.SteamMassLedger;
 import com.spaceindustry.core.steam.SteamParams;
 import com.spaceindustry.core.steam.SteamTopologyReconciler;
 import com.spaceindustry.core.steam.SteamTopologyReconciler.ChamberPartition;
 import com.spaceindustry.core.steam.SteamTopologyReconciler.SplitResult;
+import com.spaceindustry.core.steam.SteamWorkRegime;
 import com.spaceindustry.core.world.VoxelPos;
 import org.junit.jupiter.api.Test;
 
@@ -447,6 +454,70 @@ class T16FluidRaceAndSplitTest {
         assertTrue(breachesObserved > 0, "random wall edits must exercise at least one breach");
         assertTrue(ventedMassKg > 0.0, "breach edits must vent some steam mass");
         assertTrue(ventedHeatU > 0.0, "breach edits must log some breach enthalpy");
+    }
+
+    @Test
+    void partialSplitPendingReturnClosesMassThroughSolverAndLedger() {
+        SteamTopologyReconciler reconciler = new SteamTopologyReconciler();
+        SteamLoopState original = new SteamLoopState(
+                "loop-split-pending", 20L, 5L,
+                12.0, 3.0, 2.0, 1.0, 1000.0, 400.0, 8.0, 4.0, 0.0);
+        // One surviving partition covers only half the old chamber volume, so half
+        // the liquid becomes pendingReturnKg and half the steam vents as exhaust.
+        List<ChamberPartition> partitions = List.of(
+                partition("loop-pending", 21L, 4.0, 2.0,
+                        new VoxelPos(0, 0, 0), new VoxelPos(1, 0, 0)));
+
+        SplitResult split = reconciler.split(original, partitions);
+        assertSplitCloses(original, split);
+        SteamLoopState part = split.parts().getFirst();
+        assertTrue(part.pendingReturnKg() > 0.0, "partial split must create pendingReturnKg > 0");
+        assertEquals(split.pendingReturnKg(), part.pendingReturnKg(), 0.0);
+        assertTrue(split.mOpenExhaust() > 0.0, "partial split vents orphaned steam as open exhaust");
+
+        // A ledger initialized with the full loop mass (including pending) records the
+        // topology event and subsequent solver substeps without residual drift.
+        SteamMassLedger ledger = new SteamMassLedger(totalMassIncludingPending(original));
+        ledger.recordTopologyEvent(part.waterMassKg(), part.condensateMassKg(),
+                part.highSteamMassKg(), part.lowSteamMassKg(), part.pendingReturnKg(),
+                split.mOpenExhaust());
+        assertTrue(ledger.maxSubstepResidual() < 1e-9,
+                "topology event residual " + ledger.maxSubstepResidual());
+        assertEquals(split.mOpenExhaust(), ledger.totalOpenExhaustKg(), 1e-9);
+        assertEquals(part.pendingReturnKg(), ledger.currentPendingKg(), 1e-9);
+        assertEquals(part.pendingReturnKg(), ledger.totalTopologyPendingAddedKg(), 1e-9);
+        assertTrue(Math.abs(ledger.cumulativeResidual()) < 1e-9,
+                "topology cumulative residual " + ledger.cumulativeResidual());
+
+        ComponentThermalSteamSolver solver = new ComponentThermalSteamSolver();
+        double[] capacities = {20.0, 20.0};
+        double[] stored = {20.0 * (150.0 - 20.0), 20.0 * (40.0 - 20.0)};
+        double[] envG = {0.0, 0.0};
+        double[] explicitHeat = {0.0, 0.0};
+        List<SteamBranchSpec> branches = List.of(
+                new SteamBranchSpec("loop-pending", 0, 1, 0, 1.0, 1, false, 450.0, SteamWorkRegime.NORMAL));
+        List<SteamLoopState> loops = new ArrayList<>(List.of(part));
+
+        double dt = 0.25;
+        for (int step = 0; step < 10; step++) {
+            SolverStepResult r = solver.stepComponent(dt, new ComponentInput(
+                    SimParams.defaults(), capacities, stored, envG, explicitHeat, List.of(), branches, loops));
+            assertTrue(r.committed(), "step " + step + " must commit");
+            LoopStepMetrics m = r.loopMetrics().get("loop-pending");
+            SteamLoopState after = loops.getFirst();
+            ledger.recordSubstep(dt, after.waterMassKg(), after.condensateMassKg(),
+                    after.highSteamMassKg(), after.lowSteamMassKg(), after.pendingReturnKg(),
+                    0.0, 0.0, m.dmRelief(), m.dmOpenExhaust());
+            assertTrue(ledger.maxSubstepResidual() < 1e-9,
+                    "substep " + step + " residual " + ledger.maxSubstepResidual());
+            stored = r.roomStoredHeatAfter();
+        }
+        assertEquals(part.pendingReturnKg(), loops.getFirst().pendingReturnKg(), 0.0,
+                "solver must carry pendingReturnKg untouched");
+        assertTrue(ledger.maxSubstepResidual() < 1e-9,
+                "max substep residual " + ledger.maxSubstepResidual());
+        assertTrue(Math.abs(ledger.cumulativeResidual()) < 1e-9,
+                "cumulative residual " + ledger.cumulativeResidual());
     }
 
     private static ChamberPartition partition(String id, long generation, double highVol, double lowVol,

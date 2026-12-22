@@ -7,6 +7,7 @@ import com.spaceindustry.core.spatial.RoomScanner;
 import com.spaceindustry.core.spatial.RoomStatus;
 import com.spaceindustry.core.spatial.ScannedRoom;
 import com.spaceindustry.core.spatial.SkylightResult;
+import com.spaceindustry.core.steam.ConductivePlateAccounting;
 import com.spaceindustry.core.world.DeviceRole;
 import com.spaceindustry.core.world.Direction6;
 import com.spaceindustry.core.world.InMemoryVoxelWorld;
@@ -87,6 +88,17 @@ class V05SpatialScannerTest {
         }
         assertTrue(Collections.disjoint(allInterior, allShell),
                 "a plate must never be interior in one room and shell in another");
+    }
+
+    private static int plateOccurrences(List<ScannedRoom> rooms, VoxelPos pos) {
+        int count = 0;
+        for (ScannedRoom room : rooms) {
+            if (room.conductivePlateInteriorPositions().contains(pos)
+                    || room.conductivePlateShellPositions().contains(pos)) {
+                count++;
+            }
+        }
+        return count;
     }
 
     private static InMemoryVoxelWorld buildTwoRoomCornerPlateWorld(VoxelPos platePos) {
@@ -525,6 +537,70 @@ class V05SpatialScannerTest {
         assertFalse(junctionB.conductivePlateShellPositions().contains(junctionPlate));
         assertFalse(junctionC.conductivePlateShellPositions().contains(junctionPlate));
         assertNetworkPlateChannelsDisjoint(junctionNet.rooms());
+    }
+
+    @Test
+    void conductivePlateAccountingClassifyUsesInteriorPrecedence() {
+        assertEquals(ConductivePlateAccounting.SHARED_INTERIOR_WALL,
+                ConductivePlateAccounting.classify(true, true),
+                "a plate separating two closed rooms wins even when it also faces exterior");
+        assertEquals(ConductivePlateAccounting.SHARED_INTERIOR_WALL,
+                ConductivePlateAccounting.classify(true, false));
+        assertEquals(ConductivePlateAccounting.EXTERIOR_SHELL,
+                ConductivePlateAccounting.classify(false, true));
+        assertThrows(IllegalArgumentException.class,
+                () -> ConductivePlateAccounting.classify(false, false),
+                "a plate that is neither shared interior nor exterior shell is rejected");
+    }
+
+    @Test
+    void classifyNetworkPlatesCountsEachPhysicalPlateExactlyOnce() {
+        RoomScanner scanner = new RoomScanner(SimParams.defaults());
+
+        // 2-room shared wall: both rooms report the same plate; two exterior shell plates flank it.
+        InMemoryVoxelWorld sharedWorld = buildDoubleRoom();
+        VoxelPos sharedPlate = new VoxelPos(6, 2, 2);
+        VoxelPos westShellPlate = new VoxelPos(0, 2, 2);
+        VoxelPos eastShellPlate = new VoxelPos(12, 2, 2);
+        setWallDevice(sharedWorld, sharedPlate, MaterialTier.T1, DeviceRole.CONDUCTIVE_PLATE);
+        setWallDevice(sharedWorld, westShellPlate, MaterialTier.T1, DeviceRole.CONDUCTIVE_PLATE);
+        setWallDevice(sharedWorld, eastShellPlate, MaterialTier.T1, DeviceRole.CONDUCTIVE_PLATE);
+        RoomScanner.ScanNetworkResult sharedNet = scanner.scanNetwork(sharedWorld,
+                List.of(new VoxelPos(5, 1, 3), new VoxelPos(7, 1, 3)));
+        assertEquals(2, plateOccurrences(sharedNet.rooms(), sharedPlate),
+                "both rooms border the shared plate");
+        Map<VoxelPos, ConductivePlateAccounting> sharedPlates =
+                ConductivePlateAccounting.classifyNetworkPlates(sharedNet.rooms());
+        assertEquals(3, sharedPlates.size(), "each physical plate keyed once");
+        assertEquals(ConductivePlateAccounting.SHARED_INTERIOR_WALL, sharedPlates.get(sharedPlate));
+        assertEquals(ConductivePlateAccounting.EXTERIOR_SHELL, sharedPlates.get(westShellPlate));
+        assertEquals(ConductivePlateAccounting.EXTERIOR_SHELL, sharedPlates.get(eastShellPlate));
+
+        // 3-room junction: all three rooms report the junction plate, still counted once.
+        VoxelPos junctionPlate = new VoxelPos(2, 2, 2);
+        InMemoryVoxelWorld junctionWorld = buildThreeRoomJunctionPlateWorld(junctionPlate);
+        RoomScanner.ScanNetworkResult junctionNet = scanner.scanNetwork(junctionWorld,
+                List.of(new VoxelPos(1, 1, 2), new VoxelPos(3, 1, 2), new VoxelPos(2, 1, 1)));
+        assertEquals(3, plateOccurrences(junctionNet.rooms(), junctionPlate),
+                "all three rooms border the junction plate");
+        Map<VoxelPos, ConductivePlateAccounting> junctionPlates =
+                ConductivePlateAccounting.classifyNetworkPlates(junctionNet.rooms());
+        assertEquals(1, junctionPlates.size(), "junction plate must not be triple counted");
+        assertEquals(ConductivePlateAccounting.SHARED_INTERIOR_WALL, junctionPlates.get(junctionPlate));
+
+        // Corner plate touching exterior: two closed rooms share it; interior wins.
+        VoxelPos cornerPlate = new VoxelPos(2, 2, 2);
+        InMemoryVoxelWorld cornerWorld = buildTwoRoomCornerPlateWorld(cornerPlate);
+        RoomScanner.ScanNetworkResult cornerNet = scanner.scanNetwork(cornerWorld,
+                List.of(new VoxelPos(1, 1, 2), new VoxelPos(2, 1, 1)));
+        assertEquals(2, plateOccurrences(cornerNet.rooms(), cornerPlate));
+        Map<VoxelPos, ConductivePlateAccounting> cornerPlates =
+                ConductivePlateAccounting.classifyNetworkPlates(cornerNet.rooms());
+        assertEquals(1, cornerPlates.size());
+        assertEquals(ConductivePlateAccounting.SHARED_INTERIOR_WALL, cornerPlates.get(cornerPlate),
+                "corner plate separating closed rooms keeps interior precedence");
+        assertTrue(cornerPlates.keySet().stream().allMatch(cornerPlate::equals),
+                "only the corner plate is classified");
     }
 
     @Test
