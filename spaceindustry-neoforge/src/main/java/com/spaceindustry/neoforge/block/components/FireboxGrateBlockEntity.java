@@ -1,0 +1,264 @@
+package com.spaceindustry.neoforge.block.components;
+
+import com.spaceindustry.core.config.SimParams;
+import com.spaceindustry.core.sim.BurnerState;
+import com.spaceindustry.core.spatial.RoomStatus;
+import com.spaceindustry.core.steam.FireboxGrateState;
+import com.spaceindustry.neoforge.registry.ModBlockEntities;
+import com.spaceindustry.neoforge.registry.ModItems;
+import com.spaceindustry.neoforge.state.RoomWorldManager;
+import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.Container;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.wrapper.InvWrapper;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Owns the firebox fuel slot and residual burn through {@link FireboxGrateState}.
+ * Exposes a two-slot {@link Container}/item capability (slot 0 coal, slot 1
+ * briquette) so hoppers/chutes can feed it from top or side.
+ */
+public class FireboxGrateBlockEntity extends BlockEntity
+        implements IHaveGoggleInformation, ComponentLifecycle.Teardownable, Container {
+    public static final int SLOT_COAL = 0;
+    public static final int SLOT_BRIQUETTE = 1;
+    public static final int SLOT_COUNT = 2;
+
+    private FireboxGrateState fireboxState = new FireboxGrateState(SimParams.defaults());
+    private double simTime;
+    private boolean tornDown;
+    private FireboxGrateState.RemovedFuel pendingDrops;
+    private final IItemHandler itemHandler = new InvWrapper(this);
+
+    public FireboxGrateBlockEntity(BlockPos pos, BlockState state) {
+        super(ModBlockEntities.FIREBOX_GRATE.get(), pos, state);
+    }
+
+    public FireboxGrateState fireboxState() {
+        return fireboxState;
+    }
+
+    public IItemHandler getItemHandler(Direction side) {
+        return itemHandler;
+    }
+
+    public void serverTick() {
+        if (tornDown || level == null || level.isClientSide) {
+            return;
+        }
+        RoomWorldManager.RuntimeRoom room = ComponentLifecycle.findRoom(level, worldPosition);
+        double roomTempC = (room != null) ? room.lastTempC : SimParams.defaults().ambientTempC();
+        boolean breached = room == null || room.status != RoomStatus.CLOSED;
+        boolean frozen = room != null && (room.frozen || room.status == RoomStatus.PENDING_UNLOADED);
+        double dt = 0.05;
+        BurnerState.BurnStep step = fireboxState.tick(dt, roomTempC, breached, frozen, simTime);
+        simTime += dt;
+        if (step.heatEmitted() > 0.0 && room != null && room.status == RoomStatus.CLOSED && !frozen
+                && level instanceof net.minecraft.server.level.ServerLevel server) {
+            RoomWorldManager.get(server).injectFuelHeat(worldPosition, step.heatEmitted());
+            roomTempC = room.lastTempC;
+        }
+        BlackbodyGlow.updateIfChanged(level, worldPosition, roomTempC);
+    }
+
+    @Override
+    public void teardownOnce() {
+        if (tornDown) {
+            return;
+        }
+        tornDown = true;
+        pendingDrops = fireboxState.onRemoved();
+    }
+
+    @Override
+    public List<ItemStack> teardownDrops() {
+        if (pendingDrops == null) {
+            return List.of();
+        }
+        FireboxGrateState.RemovedFuel removed = pendingDrops;
+        pendingDrops = null;
+        List<ItemStack> drops = new ArrayList<>(2);
+        if (removed.coal() > 0) {
+            drops.add(new ItemStack(Items.COAL, removed.coal()));
+        }
+        if (removed.briquette() > 0) {
+            drops.add(new ItemStack(ModItems.BIOMASS_BRIQUETTE.get(), removed.briquette()));
+        }
+        return drops;
+    }
+
+    @Override
+    public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
+        tooltip.add(Component.literal("砌筑火膛栅 · 燃料 " + fireboxState.activeFuel()
+                + " · 余燃 " + String.format("%.1f", fireboxState.remainingFuelSeconds()) + " s"));
+        tooltip.add(Component.literal("料槽 煤 " + fireboxState.coalSlotCount()
+                + " · 压块 " + fireboxState.briquetteSlotCount()
+                + (fireboxState.isSmothered() ? " · 闷火(>=150°C)" : "")));
+        return true;
+    }
+
+    // ------------------------------------------------------------------
+    // Container / item capability (top/side hopper & chute input)
+    // ------------------------------------------------------------------
+
+    @Override
+    public int getContainerSize() {
+        return SLOT_COUNT;
+    }
+
+    @Override
+    public boolean isEmpty() {
+        return fireboxState.coalSlotCount() == 0 && fireboxState.briquetteSlotCount() == 0;
+    }
+
+    @Override
+    public ItemStack getItem(int slot) {
+        if (slot == SLOT_COAL) {
+            int count = fireboxState.coalSlotCount();
+            return count > 0 ? new ItemStack(Items.COAL, count) : ItemStack.EMPTY;
+        }
+        if (slot == SLOT_BRIQUETTE) {
+            int count = fireboxState.briquetteSlotCount();
+            return count > 0 ? new ItemStack(ModItems.BIOMASS_BRIQUETTE.get(), count) : ItemStack.EMPTY;
+        }
+        return ItemStack.EMPTY;
+    }
+
+    @Override
+    public ItemStack removeItem(int slot, int amount) {
+        ItemStack present = getItem(slot);
+        if (present.isEmpty() || amount <= 0) {
+            return ItemStack.EMPTY;
+        }
+        int take = Math.min(amount, present.getCount());
+        int extracted = slot == SLOT_COAL
+                ? fireboxState.extractCoal(take)
+                : fireboxState.extractBriquette(take);
+        if (extracted <= 0) {
+            return ItemStack.EMPTY;
+        }
+        ItemStack result = present.copy();
+        result.setCount(extracted);
+        setChanged();
+        return result;
+    }
+
+    @Override
+    public ItemStack removeItemNoUpdate(int slot) {
+        ItemStack present = getItem(slot);
+        if (present.isEmpty()) {
+            return ItemStack.EMPTY;
+        }
+        return removeItem(slot, present.getCount());
+    }
+
+    @Override
+    public void setItem(int slot, ItemStack stack) {
+        if (tornDown || level == null || level.isClientSide) {
+            return;
+        }
+        int current = slot == SLOT_COAL
+                ? fireboxState.coalSlotCount()
+                : slot == SLOT_BRIQUETTE ? fireboxState.briquetteSlotCount() : 0;
+        int desired = (stack == null || stack.isEmpty() || !canPlaceItem(slot, stack))
+                ? 0
+                : Math.min(stack.getCount(), getMaxStackSize());
+        int delta = desired - current;
+        if (delta > 0) {
+            if (slot == SLOT_COAL) {
+                fireboxState.loadCoal(delta);
+            } else if (slot == SLOT_BRIQUETTE) {
+                fireboxState.loadBriquette(delta);
+            }
+        } else if (delta < 0) {
+            if (slot == SLOT_COAL) {
+                fireboxState.extractCoal(-delta);
+            } else if (slot == SLOT_BRIQUETTE) {
+                fireboxState.extractBriquette(-delta);
+            }
+        }
+        setChanged();
+    }
+
+    @Override
+    public boolean canPlaceItem(int slot, ItemStack stack) {
+        if (stack == null || stack.isEmpty()) {
+            return false;
+        }
+        if (slot == SLOT_COAL) {
+            return stack.is(Items.COAL) || stack.is(Items.CHARCOAL);
+        }
+        if (slot == SLOT_BRIQUETTE) {
+            return stack.is(ModItems.BIOMASS_BRIQUETTE.get());
+        }
+        return false;
+    }
+
+    @Override
+    public void clearContent() {
+        fireboxState.extractCoal(fireboxState.coalSlotCount());
+        fireboxState.extractBriquette(fireboxState.briquetteSlotCount());
+    }
+
+    @Override
+    public boolean stillValid(Player player) {
+        return Container.stillValidBlockEntity(this, player);
+    }
+
+    @Override
+    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.saveAdditional(tag, registries);
+        BurnerState.Snapshot snap = fireboxState.burner().snapshot();
+        tag.putInt("Coal", snap.coalBuffer());
+        tag.putInt("Briquette", snap.briquetteBuffer());
+        tag.putString("Fuel", snap.activeFuel().name());
+        tag.putDouble("Remaining", snap.remainingFuelSeconds());
+        tag.putBoolean("Smothered", snap.smothered());
+        tag.putDouble("CoalBurned", snap.coalBurnedSeconds());
+        tag.putDouble("BriquetteBurned", snap.briquetteBurnedSeconds());
+        tag.putDouble("Flameout", snap.flameoutSeconds());
+        tag.putDouble("SmotherSeconds", snap.smotherSeconds());
+        tag.putDouble("FirstBriquette", snap.firstBriquetteBurnTime());
+    }
+
+    @Override
+    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.loadAdditional(tag, registries);
+        FireboxGrateState loaded = new FireboxGrateState(BurnerState.fromSnapshot(
+                SimParams.defaults(),
+                new BurnerState.Snapshot(
+                        tag.getInt("Coal"),
+                        tag.getInt("Briquette"),
+                        com.spaceindustry.core.sim.FuelType.valueOf(safeFuel(tag.getString("Fuel"))),
+                        tag.getDouble("Remaining"),
+                        tag.getBoolean("Smothered"),
+                        tag.getDouble("CoalBurned"),
+                        tag.getDouble("BriquetteBurned"),
+                        tag.getDouble("Flameout"),
+                        tag.getDouble("SmotherSeconds"),
+                        tag.contains("FirstBriquette") ? tag.getDouble("FirstBriquette") : Double.NaN)));
+        fireboxState = loaded;
+    }
+
+    private static String safeFuel(String raw) {
+        try {
+            com.spaceindustry.core.sim.FuelType.valueOf(raw);
+            return raw;
+        } catch (RuntimeException e) {
+            return com.spaceindustry.core.sim.FuelType.NONE.name();
+        }
+    }
+}

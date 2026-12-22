@@ -12,8 +12,9 @@ import java.util.Map;
  * mass packets are in {@code kg}. When the solver needed internal substeps,
  * extensive per-loop fields are summed over the original {@code dt},
  * {@code suOutput} is total mechanical work divided by the original {@code dt}
- * times {@code kSuPerU}, and {@code rpmTarget}/{@code baseCapacity} reflect the
- * final accepted substep.</p>
+ * times {@code kSuPerU}, {@code rpmTarget} is the time-weighted average across
+ * all accepted substeps, and {@code baseCapacity = SU_output / |rpmTarget|}
+ * (zero at zero RPM).</p>
  */
 public record SolverStepResult(
         boolean committed,

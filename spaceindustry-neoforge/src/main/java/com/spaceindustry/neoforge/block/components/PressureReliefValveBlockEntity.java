@@ -1,0 +1,94 @@
+package com.spaceindustry.neoforge.block.components;
+
+import com.spaceindustry.core.config.SimParams;
+import com.spaceindustry.neoforge.registry.ModBlockEntities;
+import com.spaceindustry.neoforge.state.RoomWorldManager;
+import com.spaceindustry.neoforge.state.SteamLoopRuntime;
+import com.spaceindustry.neoforge.world.NeoForgeWorldView;
+import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+
+import java.util.List;
+
+public class PressureReliefValveBlockEntity extends BlockEntity
+        implements IHaveGoggleInformation, ComponentLifecycle.Teardownable {
+    public static final double SETPOINT_STEP_KPA = 50.0;
+
+    private double setpointKpa = SimParams.defaults().steamParams().pReliefDefaultKpa();
+    private boolean tornDown;
+
+    public PressureReliefValveBlockEntity(BlockPos pos, BlockState state) {
+        super(ModBlockEntities.PRESSURE_RELIEF_VALVE.get(), pos, state);
+    }
+
+    public double setpointKpa() {
+        return setpointKpa;
+    }
+
+    public double adjustSetpoint(boolean decrease) {
+        double max = SimParams.defaults().steamParams().pMaxKpa();
+        double next = setpointKpa + (decrease ? -SETPOINT_STEP_KPA : SETPOINT_STEP_KPA);
+        setpointKpa = Math.max(0.0, Math.min(max, next));
+        syncSetpoint();
+        setChanged();
+        return setpointKpa;
+    }
+
+    /** Pushes the local setpoint into the owning steam loop when present. */
+    public void syncSetpoint() {
+        SteamLoopRuntime.ActiveLoop loop = activeLoop();
+        if (loop != null) {
+            loop.setReliefSetpointKpa(setpointKpa);
+        }
+    }
+
+    public void serverTick() {
+        if (tornDown || level == null || level.isClientSide) {
+            return;
+        }
+        syncSetpoint();
+    }
+
+    private SteamLoopRuntime.ActiveLoop activeLoop() {
+        if (!(level instanceof ServerLevel server)) {
+            return null;
+        }
+        return RoomWorldManager.get(server).steamLoops().loopAt(NeoForgeWorldView.toVoxelPos(worldPosition));
+    }
+
+    @Override
+    public void teardownOnce() {
+        tornDown = true;
+    }
+
+    @Override
+    public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
+        SteamLoopRuntime.ActiveLoop loop = activeLoop();
+        String pressure = loop == null ? "n/a"
+                : String.format("%.2f kPa", loop.state().gaugePressureHighKpa(
+                        RoomWorldManager.get((ServerLevel) level).params().steamParams()));
+        tooltip.add(Component.literal(String.format("泄压哨阀 · 设定 %.0f kPa · P_high %s",
+                setpointKpa, pressure)));
+        return true;
+    }
+
+    @Override
+    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.saveAdditional(tag, registries);
+        tag.putDouble("SetpointKpa", setpointKpa);
+    }
+
+    @Override
+    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.loadAdditional(tag, registries);
+        if (tag.contains("SetpointKpa")) {
+            setpointKpa = tag.getDouble("SetpointKpa");
+        }
+    }
+}

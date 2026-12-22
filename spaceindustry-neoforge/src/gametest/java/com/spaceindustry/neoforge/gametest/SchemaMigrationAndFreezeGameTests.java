@@ -6,7 +6,7 @@ import com.spaceindustry.core.steam.SteamLoopState;
 import com.spaceindustry.core.thermal.ThermalEdge;
 import com.spaceindustry.core.world.VoxelPos;
 import com.spaceindustry.neoforge.SpaceIndustryMod;
-import com.spaceindustry.neoforge.block.HeatGrilleBlock;
+import com.spaceindustry.neoforge.block.components.ThermalLouverBlock;
 import com.spaceindustry.neoforge.registry.ModBlocks;
 import com.spaceindustry.neoforge.state.RoomWorldManager;
 import com.spaceindustry.neoforge.state.SpaceIndustrySavedData;
@@ -618,9 +618,9 @@ public final class SchemaMigrationAndFreezeGameTests {
     }
 
     private static void placeGrille(GameTestHelper helper, BlockPos pos, Direction facing, int opening) {
-        helper.setBlock(pos, ModBlocks.HEAT_GRILLE.get().defaultBlockState()
-                .setValue(HeatGrilleBlock.FACING, facing)
-                .setValue(HeatGrilleBlock.OPENING, opening));
+        helper.setBlock(pos, ModBlocks.THERMAL_LOUVER.get().defaultBlockState()
+                .setValue(ThermalLouverBlock.FACING, facing)
+                .setValue(ThermalLouverBlock.OPENING, opening * 10));
     }
 
     private static void placeOpenDoor(GameTestHelper helper, BlockPos lowerPos, Direction facing) {

@@ -1,6 +1,6 @@
 package com.spaceindustry.core.thermal;
 
-public sealed interface ThermalEdge permits ThermalEdge.DirectGrille, ThermalEdge.OpenSharedDoor, ThermalEdge.DuctLink {
+public sealed interface ThermalEdge permits ThermalEdge.DirectGrille, ThermalEdge.OpenSharedDoor, ThermalEdge.DuctLink, ThermalEdge.ConductivePlate {
     int roomA();
 
     int roomB();
@@ -44,6 +44,20 @@ public sealed interface ThermalEdge permits ThermalEdge.DirectGrille, ThermalEdg
                 return 0.0;
             }
             return Math.min(openingA, openingB);
+        }
+    }
+
+    /**
+     * Shared-interior-wall conductive plate coupling between two rooms. The
+     * conductance is routed to this single edge by
+     * {@code ConductivePlateAccounting} so each physical plate is counted once
+     * globally.
+     */
+    record ConductivePlate(int roomA, int roomB, double conductance) implements ThermalEdge {
+        public ConductivePlate {
+            if (!Double.isFinite(conductance) || conductance < 0.0) {
+                throw new IllegalArgumentException("conductance must be finite and >= 0, got " + conductance);
+            }
         }
     }
 }

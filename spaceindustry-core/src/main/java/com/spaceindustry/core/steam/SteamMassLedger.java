@@ -66,6 +66,18 @@ public final class SteamMassLedger {
             double mRelief,
             double mOpenExhaust
     ) {
+        if (!Double.isFinite(dt) || !(dt > 0.0)) {
+            throw new IllegalArgumentException("dt must be finite and > 0, got " + dt);
+        }
+        requireFinite(waterAfter, "waterAfter");
+        requireFinite(condAfter, "condAfter");
+        requireFinite(highAfter, "highAfter");
+        requireFinite(lowAfter, "lowAfter");
+        requireFinite(pendingAfter, "pendingAfter");
+        requireFinite(mIn, "mIn");
+        requireFinite(mOut, "mOut");
+        requireFinite(mRelief, "mRelief");
+        requireFinite(mOpenExhaust, "mOpenExhaust");
         double totalAfter = waterAfter + condAfter + highAfter + lowAfter + pendingAfter;
         double deltaMass = totalAfter - currentTotalMassKg;
         double rhs = mIn - mOut - mRelief - mOpenExhaust;
@@ -79,6 +91,12 @@ public final class SteamMassLedger {
         totalOutKg += mOut;
         totalReliefKg += mRelief;
         totalOpenExhaustKg += mOpenExhaust;
+    }
+
+    private static void requireFinite(double value, String name) {
+        if (!Double.isFinite(value)) {
+            throw new IllegalArgumentException(name + " must be finite, got " + value);
+        }
     }
 
     /**

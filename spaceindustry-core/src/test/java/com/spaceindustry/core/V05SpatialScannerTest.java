@@ -554,6 +554,32 @@ class V05SpatialScannerTest {
     }
 
     @Test
+    void thermalLouverToUnseededClosedCavityIsInsulatedSharedWallNotExterior() {
+        InMemoryVoxelWorld world = new InMemoryVoxelWorld();
+        // Two closed rooms sharing a wall at x=4; only room A is seeded.
+        fillBoxRoom(world, 1, 1, 1, 3, 3, 3);
+        fillBoxRoom(world, 5, 1, 1, 7, 3, 3);
+        VoxelPos louver = new VoxelPos(4, 2, 2);
+        world.setGrille(louver, Direction6.EAST, 0.5);
+        RoomScanner scanner = new RoomScanner(SimParams.defaults());
+        RoomScanner.ScanNetworkResult net = scanner.scanNetwork(world, List.of(new VoxelPos(2, 1, 2)));
+        assertEquals(1, net.rooms().size(), "unseeded closed cavity must not be invented as a room");
+        ScannedRoom roomA = net.roomContaining(new VoxelPos(2, 1, 2));
+        assertNotNull(roomA);
+        assertEquals(RoomStatus.CLOSED, roomA.status());
+        // The louver is a shared wall to an unseeded closed cavity: 0 passive conductance,
+        // not counted as an exposed exterior face and not given a bogus room link.
+        assertTrue(net.directGrilles().isEmpty(),
+                "louver to unseeded cavity must not emit a directGrille link with an invalid room index");
+        assertEquals(6 * 9 - 9, roomA.exposedFaces(),
+                "shared louver face must not be charged as exterior envelope");
+        assertEquals((6 * 9 - 9) * MaterialTier.T1.conductancePerFace(), roomA.exposedConductance(), 1e-9,
+                "shared louver face must contribute zero passive exterior conductance");
+        assertTrue(Collections.disjoint(roomA.conductivePlateInteriorPositions(),
+                roomA.conductivePlateShellPositions()));
+    }
+
+    @Test
     void classifyNetworkPlatesCountsEachPhysicalPlateExactlyOnce() {
         RoomScanner scanner = new RoomScanner(SimParams.defaults());
 

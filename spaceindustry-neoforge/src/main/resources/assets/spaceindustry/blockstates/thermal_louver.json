@@ -1,0 +1,1620 @@
+{
+  "variants": {
+    "facing=north,opening=0": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=1": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=2": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=3": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=4": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=5": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=6": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=7": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=8": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=9": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=10": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=11": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=12": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=13": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=14": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=15": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=16": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=17": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=18": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=19": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=20": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=21": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=22": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=23": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=24": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=25": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=26": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=27": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=28": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=29": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=30": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=31": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=32": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=33": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=34": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=35": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=36": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=37": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=38": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=39": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=40": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=41": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=42": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=43": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=44": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=45": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=46": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=47": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=48": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=49": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=50": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=51": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=52": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=53": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=54": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=55": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=56": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=57": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=58": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=59": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=60": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=61": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=62": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=63": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=64": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=65": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=66": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=67": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=68": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=69": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=70": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=71": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=72": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=73": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=74": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=75": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=76": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=77": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=78": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=79": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=80": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=81": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=82": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=83": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=84": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=85": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=86": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=87": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=88": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=89": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=90": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=91": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=92": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=93": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=94": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=95": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=96": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=97": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=98": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=99": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=north,opening=100": {
+      "y": 0,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=0": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=1": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=2": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=3": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=4": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=5": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=6": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=7": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=8": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=9": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=10": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=11": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=12": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=13": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=14": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=15": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=16": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=17": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=18": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=19": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=20": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=21": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=22": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=23": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=24": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=25": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=26": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=27": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=28": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=29": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=30": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=31": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=32": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=33": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=34": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=35": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=36": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=37": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=38": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=39": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=40": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=41": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=42": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=43": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=44": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=45": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=46": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=47": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=48": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=49": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=50": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=51": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=52": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=53": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=54": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=55": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=56": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=57": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=58": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=59": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=60": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=61": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=62": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=63": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=64": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=65": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=66": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=67": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=68": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=69": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=70": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=71": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=72": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=73": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=74": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=75": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=76": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=77": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=78": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=79": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=80": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=81": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=82": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=83": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=84": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=85": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=86": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=87": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=88": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=89": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=90": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=91": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=92": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=93": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=94": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=95": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=96": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=97": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=98": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=99": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=east,opening=100": {
+      "y": 90,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=0": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=1": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=2": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=3": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=4": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=5": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=6": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=7": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=8": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=9": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=10": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=11": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=12": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=13": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=14": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=15": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=16": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=17": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=18": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=19": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=20": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=21": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=22": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=23": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=24": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=25": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=26": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=27": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=28": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=29": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=30": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=31": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=32": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=33": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=34": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=35": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=36": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=37": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=38": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=39": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=40": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=41": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=42": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=43": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=44": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=45": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=46": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=47": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=48": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=49": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=50": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=51": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=52": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=53": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=54": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=55": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=56": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=57": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=58": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=59": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=60": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=61": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=62": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=63": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=64": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=65": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=66": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=67": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=68": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=69": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=70": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=71": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=72": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=73": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=74": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=75": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=76": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=77": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=78": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=79": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=80": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=81": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=82": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=83": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=84": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=85": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=86": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=87": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=88": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=89": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=90": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=91": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=92": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=93": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=94": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=95": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=96": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=97": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=98": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=99": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=south,opening=100": {
+      "y": 180,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=0": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=1": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=2": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=3": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=4": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=5": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=6": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=7": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=8": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=9": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=10": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=11": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=12": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=13": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=14": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=15": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=16": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=17": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=18": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=19": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=20": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=21": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=22": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=23": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=24": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=25": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=26": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=27": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=28": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=29": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=30": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=31": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=32": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=33": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=34": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=35": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=36": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=37": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=38": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=39": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=40": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=41": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=42": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=43": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=44": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=45": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=46": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=47": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=48": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=49": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=50": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=51": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=52": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=53": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=54": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=55": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=56": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=57": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=58": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=59": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=60": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=61": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=62": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=63": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=64": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=65": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=66": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=67": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=68": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=69": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=70": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=71": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=72": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=73": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=74": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=75": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=76": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=77": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=78": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=79": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=80": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=81": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=82": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=83": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=84": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=85": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=86": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=87": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=88": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=89": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=90": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=91": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=92": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=93": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=94": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=95": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=96": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=97": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=98": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=99": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    },
+    "facing=west,opening=100": {
+      "y": 270,
+      "model": "spaceindustry:block/thermal_louver"
+    }
+  }
+}

@@ -346,6 +346,169 @@ class T14SteamConservationAndStabilityTest {
     }
 
     @Test
+    void substepFallbackCommitsWithTimeWeightedRpmAndResidualBounds() {
+        ComponentThermalSteamSolver solver = new ComponentThermalSteamSolver();
+        // maxIter = 4 is too few for the full 0.25 s step (base attempt fails),
+        // but halving dt converges within the substep budget.
+        SteamParams params = customParams(1.0, 4, 4);
+        SimParams simParams = simWith(params);
+        List<SteamBranchSpec> branches = List.of(
+                new SteamBranchSpec("fallback", 0, 1, 0, 0.5, 1, false, 450.0, SteamWorkRegime.NORMAL));
+        List<SteamLoopState> loops = new ArrayList<>(List.of(
+                loop("fallback", 10.0, 0.0, 0.5, 0.0, 250.0, 0.0, 4.0, 4.0)));
+        // The branch references coldRoomIdx 1, so provide a second room.
+        double[] twoCaps = {1.2, 1.2};
+        double[] twoStored = storedFromTemps(twoCaps, 130.0, 30.0);
+        List<SteamLoopState> before = snapshots(loops);
+
+        SolverStepResult result = solver.stepComponent(DT, new ComponentInput(simParams, twoCaps, twoStored,
+                new double[]{0.0, 0.0}, new double[]{0.0, 0.0}, List.of(), branches, loops));
+        assertTrue(result.committed(), "substep fallback must commit successfully");
+        assertFalse(result.solverFault(), "committed fallback must not raise a solver fault");
+        assertTrue(result.subsplitsUsed() > 0,
+                "base attempt must fail and use substeps, got subsplits=" + result.subsplitsUsed());
+        LoopStepMetrics m = result.loopMetrics().get("fallback");
+        assertTrue(m.suOutput() > 0.0, "committed fallback must produce positive SU");
+        assertTrue(m.rpmTarget() > 0.0, "committed fallback must report positive time-weighted RPM");
+        assertEquals(SteamLoopState.computeBaseCapacity(m.suOutput(), m.rpmTarget()), m.baseCapacity(), 1e-12,
+                "baseCapacity must stay consistent with aggregated SU and rpmTarget");
+        assertEquals((m.wMech() / DT) * params.kSuPerU(), m.suOutput(), 1e-9,
+                "suOutput must be total work over original dt");
+        assertTrue(result.maxHeatResidualPerSec() < 0.01,
+                "fallback heat residual must stay below 0.01 U/s, got " + result.maxHeatResidualPerSec());
+        assertTrue(result.maxMassResidualKg() < 0.01,
+                "fallback mass residual must stay below 0.01 kg, got " + result.maxMassResidualKg());
+        assertTrue(plantHeatResidualPerSec(result, twoStored, new double[]{0.0, 0.0}, before, loops, DT) < 0.01);
+        assertTrue(plantMassResidualKg(before, loops, result) < 0.01);
+        assertLoopResiduals(before, loops, result, DT);
+    }
+
+    @Test
+    void backDrivenRegimeExtractsNoWorkAndProvidesNoReverseEnergy() {
+        ComponentThermalSteamSolver solver = new ComponentThermalSteamSolver();
+        SimParams params = simWith(customParams(5000.0, 8, 4));
+        double[] capacities = {20.0};
+        double[] stored = storedFromTemps(capacities, 130.0);
+        List<SteamBranchSpec> branches = List.of(
+                new SteamBranchSpec("back-driven", -1, -1, 0, 0.0, 0, false, 450.0, SteamWorkRegime.BACK_DRIVEN));
+        List<SteamLoopState> loops = new ArrayList<>(List.of(
+                loop("back-driven", 0.0, 0.0, 1.0, 0.2, 500.0, 100.0, 4.0, 4.0)));
+        List<SteamLoopState> before = snapshots(loops);
+        SolverStepResult r = solver.stepComponent(DT, new ComponentInput(params, capacities, stored,
+                new double[]{0.0}, new double[]{0.0}, List.of(), branches, loops));
+        assertTrue(r.committed());
+        assertFalse(r.solverFault());
+        LoopStepMetrics m = r.loopMetrics().get("back-driven");
+        assertEquals(0.0, m.wMech(), 0.0, "BACK_DRIVEN must produce zero mechanical work");
+        assertEquals(0.0, m.dmWork(), 0.0, "BACK_DRIVEN must not draw steam through the piston");
+        assertEquals(0.0, m.suOutput(), 0.0, "BACK_DRIVEN must report zero SU output");
+        assertEquals(0.0, m.rpmTarget(), 0.0, "BACK_DRIVEN must target zero RPM");
+        assertEquals(0.0, m.baseCapacity(), 0.0, "BACK_DRIVEN must report zero base capacity");
+        assertEquals(0.0, m.qLossToRoom() + m.qLossEnv(), 0.0, "BACK_DRIVEN dissipation must be zero");
+        // One-way clutch: high/low steam inventories and enthalpies stay bitwise untouched.
+        SteamLoopState after = loops.getFirst();
+        SteamLoopState was = before.getFirst();
+        assertEquals(was.highSteamMassKg(), after.highSteamMassKg(), 0.0);
+        assertEquals(was.lowSteamMassKg(), after.lowSteamMassKg(), 0.0);
+        assertEquals(was.highSteamInternalU(), after.highSteamInternalU(), 0.0);
+        assertEquals(was.lowSteamInternalU(), after.lowSteamInternalU(), 0.0);
+        assertEquals(130.0, r.roomEndTempC()[0], 1e-9, "no coupling -> room temperature unchanged");
+        assertTrue(plantHeatResidualPerSec(r, stored, new double[]{0.0}, before, loops, DT) < 0.01);
+        assertTrue(plantMassResidualKg(before, loops, r) < 0.01);
+        assertLoopResiduals(before, loops, r, DT);
+    }
+
+    @Test
+    void noLoadRegimeIdlesAtFullRpmWithoutNetWork() {
+        ComponentThermalSteamSolver solver = new ComponentThermalSteamSolver();
+        SteamParams p = customParams(5000.0, 8, 4);
+        SimParams params = simWith(p);
+        double[] capacities = {20.0};
+        double[] stored = storedFromTemps(capacities, 130.0);
+        List<SteamBranchSpec> branches = List.of(
+                new SteamBranchSpec("no-load", -1, -1, -1, 0.0, 0, false, 450.0, SteamWorkRegime.NO_LOAD));
+        List<SteamLoopState> loops = new ArrayList<>(List.of(
+                loop("no-load", 0.0, 0.0, 1.0, 0.0, 500.0, 0.0, 4.0, 4.0)));
+        List<SteamLoopState> before = snapshots(loops);
+        double pLow0 = loops.getFirst().gaugePressureLowKpa(p);
+        double pHigh0 = loops.getFirst().gaugePressureHighKpa(p);
+        double deltaP = pHigh0 - pLow0;
+        assertTrue(deltaP > 0.0, "fixture must have positive deltaP");
+        SolverStepResult r = solver.stepComponent(DT, new ComponentInput(params, capacities, stored,
+                new double[]{0.0}, new double[]{0.0}, List.of(), branches, loops));
+        assertTrue(r.committed());
+        LoopStepMetrics m = r.loopMetrics().get("no-load");
+        assertEquals(p.rpmMax(), m.rpmTarget(), 0.0, "NO_LOAD must hold full target RPM");
+        assertEquals(0.0, m.wMech(), 0.0, "NO_LOAD must produce zero net mechanical work");
+        assertEquals(0.0, m.suOutput(), 0.0, "NO_LOAD SU output must be zero");
+        assertEquals(0.0, m.baseCapacity(), 0.0, "NO_LOAD zero SU must report zero base capacity");
+        double expectedIdleWork = 0.1 * p.dPiston() * deltaP * DT;
+        assertEquals(expectedIdleWork, m.dmWork(), 1e-12,
+                "NO_LOAD idle leak must be 10% of full displacement flow");
+        double eIn = m.dmWork() * 500.0; // h_high = U/M = 500 U/kg
+        assertEquals(p.etaLoss() * eIn, m.qLossToRoom() + m.qLossEnv(), 1e-9,
+                "NO_LOAD dissipation must equal etaLoss * E_in");
+        assertEquals(0.0, m.qLossToRoom(), 0.0, "no piston room -> dissipation goes to environment ledger");
+        assertEquals(130.0, r.roomEndTempC()[0], 1e-9, "no coupling -> room temperature unchanged");
+        assertTrue(plantHeatResidualPerSec(r, stored, new double[]{0.0}, before, loops, DT) < 0.01);
+        assertTrue(plantMassResidualKg(before, loops, r) < 0.01);
+        assertLoopResiduals(before, loops, r, DT);
+    }
+
+    @Test
+    void fullDrainReliefAndOpenExhaustPathsVentAllSteam() {
+        ComponentThermalSteamSolver solver = new ComponentThermalSteamSolver();
+        SteamParams p = customParams(5000.0, 8, 4);
+        SimParams params = simWith(p);
+
+        // Back-driven frozen piston so relief is the only mass sink.
+        List<SteamBranchSpec> reliefBranches = List.of(
+                new SteamBranchSpec("relief-drain", -1, -1, -1, 0.0, 0, false, 1.0, SteamWorkRegime.BACK_DRIVEN));
+        List<SteamLoopState> reliefLoops = new ArrayList<>(List.of(
+                loop("relief-drain", 0.0, 0.0, 0.001, 0.0, 50.0, 0.0, 4.0, 4.0)));
+        double reliefHighP = reliefLoops.getFirst().gaugePressureHighKpa(p);
+        assertTrue(reliefHighP > 1.0, "fixture high pressure must exceed the 1 kPa relief setpoint");
+        List<SteamLoopState> reliefBefore = snapshots(reliefLoops);
+        SolverStepResult reliefResult = solver.stepComponent(DT, new ComponentInput(params,
+                new double[]{20.0}, storedFromTemps(new double[]{20.0}, 40.0),
+                new double[]{0.0}, new double[]{0.0}, List.of(), reliefBranches, reliefLoops));
+        assertTrue(reliefResult.committed());
+        LoopStepMetrics rm = reliefResult.loopMetrics().get("relief-drain");
+        assertEquals(0.001, rm.dmRelief(), 1e-15, "relief must fully drain all high steam mass");
+        assertEquals(50.0, rm.qRelief(), 1e-12, "relief must carry all high steam enthalpy");
+        assertEquals(0.0, rm.dmOpenExhaust(), 0.0);
+        assertEquals(0.0, reliefLoops.getFirst().highSteamMassKg(), 0.0, "M_high must be fully vented");
+        assertEquals(0.0, reliefLoops.getFirst().highSteamInternalU(), 0.0, "U_high must be fully vented");
+        assertTrue(plantHeatResidualPerSec(reliefResult, storedFromTemps(new double[]{20.0}, 40.0),
+                new double[]{0.0}, reliefBefore, reliefLoops, DT) < 0.01);
+        assertTrue(plantMassResidualKg(reliefBefore, reliefLoops, reliefResult) < 0.01);
+        assertLoopResiduals(reliefBefore, reliefLoops, reliefResult, DT);
+
+        // Open exhaust full drain on the low-pressure chamber.
+        List<SteamBranchSpec> exhaustBranches = List.of(
+                new SteamBranchSpec("exhaust-drain", -1, -1, -1, 0.0, 0, true, 450.0, SteamWorkRegime.BACK_DRIVEN));
+        List<SteamLoopState> exhaustLoops = new ArrayList<>(List.of(
+                loop("exhaust-drain", 0.0, 0.0, 0.0, 0.001, 0.0, 50.0, 4.0, 4.0)));
+        double exhaustLowP = exhaustLoops.getFirst().gaugePressureLowKpa(p);
+        assertTrue(exhaustLowP > 0.0, "fixture low pressure must be positive to open exhaust");
+        List<SteamLoopState> exhaustBefore = snapshots(exhaustLoops);
+        SolverStepResult exhaustResult = solver.stepComponent(DT, new ComponentInput(params,
+                new double[]{20.0}, storedFromTemps(new double[]{20.0}, 40.0),
+                new double[]{0.0}, new double[]{0.0}, List.of(), exhaustBranches, exhaustLoops));
+        assertTrue(exhaustResult.committed());
+        LoopStepMetrics em = exhaustResult.loopMetrics().get("exhaust-drain");
+        assertEquals(0.001, em.dmOpenExhaust(), 1e-15, "open exhaust must fully vent all low steam mass");
+        assertEquals(50.0, em.qOpenExhaust(), 1e-12, "open exhaust must carry all low steam enthalpy");
+        assertEquals(0.0, em.dmRelief(), 0.0);
+        assertEquals(0.0, exhaustLoops.getFirst().lowSteamMassKg(), 0.0, "M_low must be fully vented");
+        assertEquals(0.0, exhaustLoops.getFirst().lowSteamInternalU(), 0.0, "U_low must be fully vented");
+        assertTrue(plantHeatResidualPerSec(exhaustResult, storedFromTemps(new double[]{20.0}, 40.0),
+                new double[]{0.0}, exhaustBefore, exhaustLoops, DT) < 0.01);
+        assertTrue(plantMassResidualKg(exhaustBefore, exhaustLoops, exhaustResult) < 0.01);
+        assertLoopResiduals(exhaustBefore, exhaustLoops, exhaustResult, DT);
+    }
+
+    @Test
     void stalledPistonRaisesCondenserHeatLoad() {
         ComponentThermalSteamSolver solver = new ComponentThermalSteamSolver();
         SteamParams custom = customParams(5000.0, 8, 4);

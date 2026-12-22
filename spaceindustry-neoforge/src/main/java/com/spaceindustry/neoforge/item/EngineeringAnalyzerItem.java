@@ -1,6 +1,7 @@
 package com.spaceindustry.neoforge.item;
 
 import com.spaceindustry.neoforge.state.RoomWorldManager;
+import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
@@ -11,7 +12,9 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -40,6 +43,15 @@ public class EngineeringAnalyzerItem extends Item {
             List<String> report = mgr.buildAnalyzerReport(context.getClickedPos(), context.getClickedFace());
             for (String line : report) {
                 player.displayClientMessage(Component.literal(line), false);
+            }
+            BlockEntity be = level.getBlockEntity(context.getClickedPos());
+            if (be instanceof IHaveGoggleInformation goggle) {
+                List<Component> goggleLines = new ArrayList<>();
+                if (goggle.addToGoggleTooltip(goggleLines, player.isShiftKeyDown())) {
+                    for (Component line : goggleLines) {
+                        player.displayClientMessage(line, false);
+                    }
+                }
             }
         }
         return InteractionResult.sidedSuccess(level.isClientSide);

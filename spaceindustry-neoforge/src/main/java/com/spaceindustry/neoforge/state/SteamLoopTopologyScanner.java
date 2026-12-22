@@ -4,29 +4,36 @@ import com.spaceindustry.core.config.SimParams;
 import com.spaceindustry.core.spatial.RoomScanner;
 import com.spaceindustry.core.spatial.RoomStatus;
 import com.spaceindustry.core.spatial.ScannedRoom;
+import com.spaceindustry.core.world.Direction6;
 import com.spaceindustry.core.world.VoxelPos;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 
 /**
  * Derives deterministic steam-loop topology descriptors from a scanned room
- * network plus the authoritative room-to-room thermal links.
+ * network.
  *
- * <p>Rooms connected through grilles/louvers, ducts or open shared doors form one
- * thermal component. Every v0.5 steam component block inside those CLOSED rooms
- * (evaporator casing, steam piston, pressure relief valve, condenser bank) is
- * assigned to exactly one loop; port cells are the component positions and
- * chamber cells are the coupled room voxels. Loop IDs are deterministic hashes
- * of the component topology so an unchanged rescan round-trips to identical
- * descriptors and never bumps generation.</p>
+ * <p>M3: steam components are grouped by <strong>physical adjacency</strong>
+ * (face-adjacent steam-component blocks: evaporator casings, steam pistons,
+ * pressure relief valves and condenser banks). Thermal room links
+ * (grille/louver/duct/open door) are deliberately ignored for loop grouping so
+ * two independent steam loops that merely share a room or are connected only
+ * through a thermal louver stay distinct loops. Rooms only contribute chamber
+ * cells for the components physically belonging to the loop: every component
+ * cell is owned by at most one CLOSED room (interior or single-owner boundary)
+ * and the loop chamber cells are the union of those owning rooms' voxels.</p>
+ *
+ * <p>Loop IDs are deterministic hashes of the component topology so an
+ * unchanged rescan round-trips to identical descriptors and never bumps
+ * generation.</p>
  */
 public final class SteamLoopTopologyScanner {
 
@@ -76,9 +83,20 @@ public final class SteamLoopTopologyScanner {
     }
 
     /**
-     * Undirected room-index adjacency used only for loop grouping.
+     * Undirected room-index adjacency. Retained for API compatibility; loop
+     * grouping intentionally ignores thermal room links (M3).
      */
     public record RoomLink(int roomA, int roomB) {
+    }
+
+    private enum Role {
+        EVAPORATOR,
+        PISTON,
+        RELIEF_VALVE,
+        CONDENSER
+    }
+
+    private record ComponentEntry(VoxelPos pos, Role role, int roomIndex, String roomId) {
     }
 
     public List<LoopDescriptor> scan(
@@ -90,7 +108,6 @@ public final class SteamLoopTopologyScanner {
         Objects.requireNonNull(params, "params");
         Objects.requireNonNull(network, "network");
         Objects.requireNonNull(roomIds, "roomIds");
-        Objects.requireNonNull(roomLinks, "roomLinks");
         int roomCount = network.rooms().size();
         if (roomIds.size() != roomCount) {
             throw new IllegalArgumentException(
@@ -100,32 +117,54 @@ public final class SteamLoopTopologyScanner {
             return List.of();
         }
 
-        int[] parent = new int[roomCount];
+        // Collect every steam component position in the CLOSED rooms. Each
+        // physical component is keyed once (lowest room index wins) so a
+        // shared-wall component is never double-owned.
+        TreeMap<VoxelPos, ComponentEntry> components = new TreeMap<>();
         for (int i = 0; i < roomCount; i++) {
-            parent[i] = i;
+            ScannedRoom room = network.rooms().get(i);
+            String roomId = roomIds.get(i);
+            if (roomId == null || room.status() != RoomStatus.CLOSED) {
+                continue;
+            }
+            collect(room.evaporatorPositions(), Role.EVAPORATOR, i, roomId, components);
+            collect(room.pistonPositions(), Role.PISTON, i, roomId, components);
+            collect(room.reliefValvePositions(), Role.RELIEF_VALVE, i, roomId, components);
+            collect(room.condenserPositions(), Role.CONDENSER, i, roomId, components);
         }
-        for (RoomLink link : roomLinks) {
-            if (link == null) {
-                continue;
-            }
-            int a = link.roomA();
-            int b = link.roomB();
-            if (a < 0 || b < 0 || a >= roomCount || b >= roomCount || a == b) {
-                continue;
-            }
-            union(parent, a, b);
+        if (components.isEmpty()) {
+            return List.of();
         }
 
-        Map<Integer, List<Integer>> components = new LinkedHashMap<>();
-        for (int i = 0; i < roomCount; i++) {
+        // Union-find over physical face adjacency only (thermal room links ignored).
+        List<ComponentEntry> entries = new ArrayList<>(components.values());
+        Map<VoxelPos, Integer> indexByPos = new HashMap<>(entries.size() * 2);
+        for (int i = 0; i < entries.size(); i++) {
+            indexByPos.put(entries.get(i).pos(), i);
+        }
+        int[] parent = new int[entries.size()];
+        for (int i = 0; i < parent.length; i++) {
+            parent[i] = i;
+        }
+        for (int i = 0; i < entries.size(); i++) {
+            VoxelPos pos = entries.get(i).pos();
+            for (Direction6 dir : Direction6.values()) {
+                Integer neighbour = indexByPos.get(pos.offset(dir));
+                if (neighbour != null) {
+                    union(parent, i, neighbour);
+                }
+            }
+        }
+
+        Map<Integer, List<ComponentEntry>> groups = new LinkedHashMap<>();
+        for (int i = 0; i < entries.size(); i++) {
             int root = find(parent, i);
-            components.computeIfAbsent(root, k -> new ArrayList<>()).add(i);
+            groups.computeIfAbsent(root, k -> new ArrayList<>()).add(entries.get(i));
         }
 
         List<LoopDescriptor> descriptors = new ArrayList<>();
-        for (List<Integer> component : components.values()) {
-            component.sort(Integer::compareTo);
-            LoopDescriptor descriptor = scanComponent(params, network, roomIds, component);
+        for (List<ComponentEntry> group : groups.values()) {
+            LoopDescriptor descriptor = buildDescriptor(params, network, roomIds, group);
             if (descriptor != null) {
                 descriptors.add(descriptor);
             }
@@ -134,36 +173,44 @@ public final class SteamLoopTopologyScanner {
         return List.copyOf(descriptors);
     }
 
-    private static LoopDescriptor scanComponent(
+    private static void collect(
+            Set<VoxelPos> positions,
+            Role role,
+            int roomIndex,
+            String roomId,
+            Map<VoxelPos, ComponentEntry> target
+    ) {
+        for (VoxelPos pos : positions) {
+            target.putIfAbsent(pos, new ComponentEntry(pos, role, roomIndex, roomId));
+        }
+    }
+
+    private static LoopDescriptor buildDescriptor(
             SimParams params,
             RoomScanner.ScanNetworkResult network,
             List<String> roomIds,
-            List<Integer> component
+            List<ComponentEntry> group
     ) {
         TreeSet<VoxelPos> evaporators = new TreeSet<>();
-        TreeSet<VoxelPos> condensers = new TreeSet<>();
         TreeSet<VoxelPos> pistons = new TreeSet<>();
         TreeSet<VoxelPos> reliefValves = new TreeSet<>();
-        TreeSet<VoxelPos> chamberCells = new TreeSet<>();
+        TreeSet<VoxelPos> condensers = new TreeSet<>();
         Map<VoxelPos, String> ownerRoom = new HashMap<>();
-        Map<VoxelPos, String> role = new HashMap<>();
         Set<String> componentRoomIds = new TreeSet<>();
+        TreeSet<Integer> componentRoomIndices = new TreeSet<>();
 
-        for (int idx : component) {
-            ScannedRoom room = network.rooms().get(idx);
-            String roomId = roomIds.get(idx);
-            if (roomId == null) {
-                continue;
+        for (ComponentEntry entry : group) {
+            switch (entry.role()) {
+                case EVAPORATOR -> evaporators.add(entry.pos());
+                case PISTON -> pistons.add(entry.pos());
+                case RELIEF_VALVE -> reliefValves.add(entry.pos());
+                case CONDENSER -> condensers.add(entry.pos());
             }
-            if (room.status() != RoomStatus.CLOSED) {
-                continue;
+            ownerRoom.put(entry.pos(), entry.roomId());
+            if (entry.roomId() != null) {
+                componentRoomIds.add(entry.roomId());
             }
-            componentRoomIds.add(roomId);
-            chamberCells.addAll(room.voxels());
-            collect(room.evaporatorPositions(), evaporators, "hot", ownerRoom, role, roomId);
-            collect(room.pistonPositions(), pistons, "piston", ownerRoom, role, roomId);
-            collect(room.reliefValvePositions(), reliefValves, "relief", ownerRoom, role, roomId);
-            collect(room.condenserPositions(), condensers, "cold", ownerRoom, role, roomId);
+            componentRoomIndices.add(entry.roomIndex());
         }
 
         TreeSet<VoxelPos> portCells = new TreeSet<>();
@@ -173,6 +220,17 @@ public final class SteamLoopTopologyScanner {
         portCells.addAll(condensers);
         if (portCells.isEmpty()) {
             return null;
+        }
+
+        TreeSet<VoxelPos> chamberCells = new TreeSet<>();
+        for (int roomIndex : componentRoomIndices) {
+            if (roomIndex < 0 || roomIndex >= network.rooms().size()) {
+                continue;
+            }
+            ScannedRoom room = network.rooms().get(roomIndex);
+            if (room.status() == RoomStatus.CLOSED) {
+                chamberCells.addAll(room.voxels());
+            }
         }
         if (chamberCells.isEmpty()) {
             chamberCells.addAll(portCells);
@@ -197,9 +255,14 @@ public final class SteamLoopTopologyScanner {
         double highVol = Math.max(vMin, highChamberCells.size() * vCell);
         double lowVol = Math.max(vMin, condensers.size() * vCell);
 
-        Set<VoxelPos> allRequiredCells = new HashSet<>(portCells);
+        Set<VoxelPos> allRequiredCells = new TreeSet<>(portCells);
         allRequiredCells.addAll(chamberCells);
         Set<Long> requiredChunks = SteamLoopRuntime.requiredChunksFor(allRequiredCells);
+
+        // Keep the roomIds parameter validation meaningful for callers.
+        if (roomIds.size() != network.rooms().size()) {
+            throw new IllegalArgumentException("roomIds size mismatch");
+        }
 
         String loopId = deterministicLoopId(portCells, componentRoomIds);
         return new LoopDescriptor(
@@ -217,25 +280,6 @@ public final class SteamLoopTopologyScanner {
                 highVol,
                 lowVol
         );
-    }
-
-    private static void collect(
-            Set<VoxelPos> positions,
-            TreeSet<VoxelPos> target,
-            String roleName,
-            Map<VoxelPos, String> ownerRoom,
-            Map<VoxelPos, String> role,
-            String roomId
-    ) {
-        for (VoxelPos pos : positions) {
-            target.add(pos);
-            String existingRole = role.get(pos);
-            if (existingRole == null || roleName.compareTo(existingRole) < 0
-                    || (roleName.equals(existingRole) && roomId.compareTo(ownerRoom.get(pos)) < 0)) {
-                role.put(pos, roleName);
-                ownerRoom.put(pos, roomId);
-            }
-        }
     }
 
     private static String representativeRoom(

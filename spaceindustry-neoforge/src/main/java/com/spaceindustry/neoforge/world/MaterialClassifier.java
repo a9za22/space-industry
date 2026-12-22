@@ -1,6 +1,15 @@
 package com.spaceindustry.neoforge.world;
 
 import com.spaceindustry.core.config.MaterialTier;
+import com.spaceindustry.neoforge.block.ThermalDuctBlock;
+import com.spaceindustry.neoforge.block.components.CondenserBankBlock;
+import com.spaceindustry.neoforge.block.components.ConductivePlateBlock;
+import com.spaceindustry.neoforge.block.components.EvaporatorCasingBlock;
+import com.spaceindustry.neoforge.block.components.FireboxGrateBlock;
+import com.spaceindustry.neoforge.block.components.PressureReliefValveBlock;
+import com.spaceindustry.neoforge.block.components.SteamPistonBlock;
+import com.spaceindustry.neoforge.block.components.ThermalLouverBlock;
+import com.spaceindustry.neoforge.block.components.WallThermometerBlock;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -21,6 +30,19 @@ public final class MaterialClassifier {
 
     public static Classification classify(BlockState state) {
         Block block = state.getBlock();
+        if (block instanceof FireboxGrateBlock) {
+            return new Classification(MaterialTier.T2, false);
+        }
+        if (block instanceof ConductivePlateBlock
+                || block instanceof ThermalLouverBlock
+                || block instanceof EvaporatorCasingBlock
+                || block instanceof SteamPistonBlock
+                || block instanceof PressureReliefValveBlock
+                || block instanceof CondenserBankBlock
+                || block instanceof WallThermometerBlock
+                || block instanceof ThermalDuctBlock) {
+            return new Classification(MaterialTier.T4, false);
+        }
         if (block instanceof DoorBlock || block instanceof TrapDoorBlock) {
             return new Classification(MaterialTier.T3, false);
         }

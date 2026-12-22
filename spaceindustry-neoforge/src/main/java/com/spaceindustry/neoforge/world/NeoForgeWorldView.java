@@ -6,11 +6,21 @@ import com.spaceindustry.core.world.DeviceRole;
 import com.spaceindustry.core.world.Direction6;
 import com.spaceindustry.core.world.VoxelPos;
 import com.spaceindustry.core.world.WorldView;
-import com.spaceindustry.neoforge.block.HeatGrilleBlock;
+import com.spaceindustry.neoforge.block.components.CondenserBankBlock;
+import com.spaceindustry.neoforge.block.components.ConductivePlateBlock;
+import com.spaceindustry.neoforge.block.components.EvaporatorCasingBlock;
+import com.spaceindustry.neoforge.block.components.FireboxGrateBlock;
+import com.spaceindustry.neoforge.block.components.PressureReliefValveBlock;
+import com.spaceindustry.neoforge.block.components.SteamPistonBlock;
+import com.spaceindustry.neoforge.block.components.ThermalLouverBlock;
+import com.spaceindustry.neoforge.block.components.WallThermometerBlock;
 import com.spaceindustry.neoforge.registry.ModBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.Container;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -28,6 +38,8 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
  * Strictly guards every lookup with {@link ServerLevel#isLoaded(BlockPos)} to prevent forced chunk loading.
  */
 public final class NeoForgeWorldView implements WorldView {
+    public static final TagKey<Block> THERMAL_MASS_BRICK_TAG = TagKey.create(
+            Registries.BLOCK, ResourceLocation.fromNamespaceAndPath("spaceindustry", "thermal_mass_brick"));
     private final ServerLevel level;
 
     public NeoForgeWorldView(ServerLevel level) {
@@ -79,11 +91,17 @@ public final class NeoForgeWorldView implements WorldView {
         if (block instanceof FarmBlock) {
             return CellKind.INTERIOR_DEVICE_OR_STORAGE;
         }
-        if (block == ModBlocks.HEAT_GRILLE.get()) {
+        if (block instanceof ThermalLouverBlock) {
             return CellKind.GRILLE;
         }
         if (block == ModBlocks.THERMAL_DUCT.get()) {
             return CellKind.DUCT;
+        }
+        if (isThermalMassBrick(state)) {
+            return CellKind.INTERIOR_DEVICE_OR_STORAGE;
+        }
+        if (isV05ComponentBlock(block)) {
+            return isEmbeddedComponentInWall(pos) ? CellKind.SOLID_WALL : CellKind.INTERIOR_DEVICE_OR_STORAGE;
         }
         if (block instanceof HopperBlock) {
             Direction facing = state.getValue(HopperBlock.FACING);
@@ -121,6 +139,48 @@ public final class NeoForgeWorldView implements WorldView {
             }
         }
         return true;
+    }
+
+    public static boolean isV05ComponentBlock(Block block) {
+        return block instanceof FireboxGrateBlock
+                || block instanceof ConductivePlateBlock
+                || block instanceof ThermalLouverBlock
+                || block instanceof EvaporatorCasingBlock
+                || block instanceof SteamPistonBlock
+                || block instanceof PressureReliefValveBlock
+                || block instanceof CondenserBankBlock
+                || block instanceof WallThermometerBlock;
+    }
+
+    /**
+     * Decides whether a component block occupies a wall cell (at least two
+     * structural horizontal neighbours along the wall plane) or a room interior
+     * cell (floor/isolated placement). Adjacent steam components do not count
+     * as structural wall evidence so a connected interior cluster stays an
+     * interior device while a casing embedded in a brick wall seals the room.
+     */
+    private boolean isEmbeddedComponentInWall(VoxelPos pos) {
+        BlockPos bp = toBlockPos(pos);
+        int structural = 0;
+        for (Direction dir : Direction.Plane.HORIZONTAL) {
+            BlockPos np = bp.relative(dir);
+            if (!level.isLoaded(np)) {
+                continue;
+            }
+            BlockState ns = level.getBlockState(np);
+            Block nb = ns.getBlock();
+            if (isV05ComponentBlock(nb) || nb == ModBlocks.THERMAL_DUCT.get()) {
+                continue;
+            }
+            if (ns.isCollisionShapeFullBlock(level, np)) {
+                structural++;
+            }
+        }
+        return structural >= 2;
+    }
+
+    private static boolean isThermalMassBrick(BlockState state) {
+        return state.is(THERMAL_MASS_BRICK_TAG);
     }
 
     private boolean isStorageContainer(VoxelPos pos, BlockState state) {
@@ -186,17 +246,17 @@ public final class NeoForgeWorldView implements WorldView {
     @Override
     public double getGrilleOpening(VoxelPos pos) {
         BlockState state = stateIfLoaded(pos);
-        if (state == null) {
+        if (state == null || !(state.getBlock() instanceof ThermalLouverBlock)) {
             return 0.0;
         }
-        return HeatGrilleBlock.getOpeningFraction(state);
+        return ThermalLouverBlock.getOpeningFraction(state);
     }
 
     @Override
     public Direction6 getGrilleAxis(VoxelPos pos) {
         BlockState state = stateIfLoaded(pos);
-        if (state != null && state.getBlock() instanceof HeatGrilleBlock) {
-            return toDirection6(state.getValue(HeatGrilleBlock.FACING));
+        if (state != null && state.getBlock() instanceof ThermalLouverBlock) {
+            return toDirection6(state.getValue(ThermalLouverBlock.FACING));
         }
         return Direction6.EAST;
     }
@@ -215,6 +275,33 @@ public final class NeoForgeWorldView implements WorldView {
         }
         if (block instanceof HopperBlock) {
             return DeviceRole.HOPPER;
+        }
+        if (block instanceof FireboxGrateBlock) {
+            return DeviceRole.FIREBOX_GRATE;
+        }
+        if (block instanceof ConductivePlateBlock) {
+            return DeviceRole.CONDUCTIVE_PLATE;
+        }
+        if (block instanceof ThermalLouverBlock) {
+            return DeviceRole.THERMAL_LOUVER;
+        }
+        if (block instanceof EvaporatorCasingBlock) {
+            return DeviceRole.EVAPORATOR_CASING;
+        }
+        if (block instanceof SteamPistonBlock) {
+            return DeviceRole.STEAM_PISTON;
+        }
+        if (block instanceof PressureReliefValveBlock) {
+            return DeviceRole.PRESSURE_RELIEF_VALVE;
+        }
+        if (block instanceof CondenserBankBlock) {
+            return DeviceRole.CONDENSER_BANK;
+        }
+        if (block instanceof WallThermometerBlock) {
+            return DeviceRole.WALL_THERMOMETER;
+        }
+        if (isThermalMassBrick(state)) {
+            return DeviceRole.THERMAL_MASS_BRICK;
         }
         if (isStorageContainer(pos, state)) {
             return DeviceRole.STORAGE;

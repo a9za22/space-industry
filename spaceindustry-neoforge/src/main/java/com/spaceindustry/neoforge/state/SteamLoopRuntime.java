@@ -8,6 +8,7 @@ import com.spaceindustry.core.steam.SteamLoopState;
 import com.spaceindustry.core.steam.SteamTopologyReconciler;
 import com.spaceindustry.core.steam.SteamTopologyReconciler.ChamberPartition;
 import com.spaceindustry.core.steam.SteamTopologyReconciler.SplitResult;
+import com.spaceindustry.core.steam.SolverStepResult.LoopStepMetrics;
 import com.spaceindustry.core.steam.SteamWorkRegime;
 import com.spaceindustry.core.world.Direction6;
 import com.spaceindustry.core.world.VoxelPos;
@@ -90,6 +91,9 @@ public final class SteamLoopRuntime {
         private SteamWorkRegime regime = SteamWorkRegime.NORMAL;
         private boolean frozen;
         private boolean needsReloadVerification;
+        private double lastSuOutput;
+        private double lastRpmTarget;
+        private double lastBaseCapacity;
 
         ActiveLoop(
                 String loopId,
@@ -159,6 +163,26 @@ public final class SteamLoopRuntime {
 
         public void setRegime(SteamWorkRegime regime) {
             this.regime = Objects.requireNonNull(regime, "regime");
+        }
+
+        public double lastSuOutput() {
+            return lastSuOutput;
+        }
+
+        public double lastRpmTarget() {
+            return lastRpmTarget;
+        }
+
+        public double lastBaseCapacity() {
+            return lastBaseCapacity;
+        }
+
+        public void setReliefSetpointKpa(double reliefSetpointKpa) {
+            if (!Double.isFinite(reliefSetpointKpa) || reliefSetpointKpa < 0.0) {
+                throw new IllegalArgumentException(
+                        "reliefSetpointKpa must be finite and >= 0, got " + reliefSetpointKpa);
+            }
+            this.reliefSetpointKpa = reliefSetpointKpa;
         }
 
         public boolean frozen() {
@@ -1045,6 +1069,25 @@ public final class SteamLoopRuntime {
     public void afterCommittedStep(List<ActiveLoop> stepped) {
         for (ActiveLoop loop : stepped) {
             loop.state.setLastCommitNonce(loop.state.lastCommitNonce() + 1L);
+        }
+    }
+
+    /**
+     * Advances commit nonce and records the latest committed per-loop solver
+     * metrics (SU output, time-weighted RPM target, base capacity) for kinetic
+     * component BEs. Callers must invoke this only after a committed step.
+     */
+    public void afterCommittedStep(List<ActiveLoop> stepped, Map<String, LoopStepMetrics> metrics) {
+        Objects.requireNonNull(stepped, "stepped");
+        Map<String, LoopStepMetrics> loopMetrics = (metrics == null) ? Map.of() : metrics;
+        for (ActiveLoop loop : stepped) {
+            loop.state.setLastCommitNonce(loop.state.lastCommitNonce() + 1L);
+            LoopStepMetrics m = loopMetrics.get(loop.loopId);
+            if (m != null) {
+                loop.lastSuOutput = m.suOutput();
+                loop.lastRpmTarget = m.rpmTarget();
+                loop.lastBaseCapacity = m.baseCapacity();
+            }
         }
     }
 

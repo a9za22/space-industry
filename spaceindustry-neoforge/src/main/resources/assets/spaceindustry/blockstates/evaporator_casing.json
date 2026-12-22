@@ -1,0 +1,52 @@
+{
+  "variants": {
+    "blackbody_level=0": {
+      "model": "spaceindustry:block/evaporator_casing"
+    },
+    "blackbody_level=1": {
+      "model": "spaceindustry:block/evaporator_casing"
+    },
+    "blackbody_level=2": {
+      "model": "spaceindustry:block/evaporator_casing"
+    },
+    "blackbody_level=3": {
+      "model": "spaceindustry:block/evaporator_casing"
+    },
+    "blackbody_level=4": {
+      "model": "spaceindustry:block/evaporator_casing"
+    },
+    "blackbody_level=5": {
+      "model": "spaceindustry:block/evaporator_casing"
+    },
+    "blackbody_level=6": {
+      "model": "spaceindustry:block/evaporator_casing"
+    },
+    "blackbody_level=7": {
+      "model": "spaceindustry:block/evaporator_casing"
+    },
+    "blackbody_level=8": {
+      "model": "spaceindustry:block/evaporator_casing"
+    },
+    "blackbody_level=9": {
+      "model": "spaceindustry:block/evaporator_casing"
+    },
+    "blackbody_level=10": {
+      "model": "spaceindustry:block/evaporator_casing"
+    },
+    "blackbody_level=11": {
+      "model": "spaceindustry:block/evaporator_casing"
+    },
+    "blackbody_level=12": {
+      "model": "spaceindustry:block/evaporator_casing"
+    },
+    "blackbody_level=13": {
+      "model": "spaceindustry:block/evaporator_casing"
+    },
+    "blackbody_level=14": {
+      "model": "spaceindustry:block/evaporator_casing"
+    },
+    "blackbody_level=15": {
+      "model": "spaceindustry:block/evaporator_casing"
+    }
+  }
+}

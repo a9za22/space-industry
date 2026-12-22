@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "spaceindustry:block/pressure_relief_valve"
+    }
+  }
+}

@@ -64,6 +64,19 @@ public final class HeatLedger {
             double qOpenExhaust,
             double breachBurnHeat
     ) {
+        if (!Double.isFinite(dt) || !(dt > 0.0)) {
+            throw new IllegalArgumentException("dt must be finite and > 0, got " + dt);
+        }
+        requireFinite(storedRoomsAndBricksAndSteamU, "storedRoomsAndBricksAndSteamU");
+        requireFinite(burnerHeat, "burnerHeat");
+        requireFinite(envHeatLoss, "envHeatLoss");
+        requireFinite(ductHeatLoss, "ductHeatLoss");
+        requireFinite(processHeat, "processHeat");
+        requireFinite(wMech, "wMech");
+        requireFinite(qLossEnv, "qLossEnv");
+        requireFinite(qRelief, "qRelief");
+        requireFinite(qOpenExhaust, "qOpenExhaust");
+        requireFinite(breachBurnHeat, "breachBurnHeat");
         double deltaE = storedRoomsAndBricksAndSteamU - currentStoredHeat;
         double rhs = burnerHeat - envHeatLoss - ductHeatLoss - processHeat - wMech
                 - qLossEnv - qRelief - qOpenExhaust - breachBurnHeat;
@@ -81,6 +94,12 @@ public final class HeatLedger {
         totalQRelief += qRelief;
         totalQOpenExhaust += qOpenExhaust;
         totalBreachHeat += breachBurnHeat;
+    }
+
+    private static void requireFinite(double value, String name) {
+        if (!Double.isFinite(value)) {
+            throw new IllegalArgumentException(name + " must be finite, got " + value);
+        }
     }
 
     public void recordDiscreteEvent(double storedAfter, double constructionHeatRemoved, double breachHeatReleased) {

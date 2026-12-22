@@ -154,7 +154,7 @@ public final class ComponentThermalSteamSolver {
             for (Map.Entry<String, LoopStepMetrics> entry : base.metrics.entrySet()) {
                 LoopAccumulator acc = accumulators.get(entry.getKey());
                 if (acc != null) {
-                    acc.add(entry.getValue());
+                    acc.add(entry.getValue(), dt);
                 }
             }
             commitLoops(loops, base.finalLoops);
@@ -200,7 +200,7 @@ public final class ComponentThermalSteamSolver {
                 for (Map.Entry<String, LoopStepMetrics> entry : sub.metrics.entrySet()) {
                     LoopAccumulator acc = accumulators.get(entry.getKey());
                     if (acc != null) {
-                        acc.add(entry.getValue());
+                        acc.add(entry.getValue(), dtSub);
                     }
                 }
                 currentStored = sub.storedAfter;
@@ -964,9 +964,10 @@ public final class ComponentThermalSteamSolver {
         double dmCond;
         double dmRelief;
         double dmOpenExhaust;
-        double lastRpmTarget;
+        double rpmTargetWeightedSum;
+        double rpmTargetTimeWeight;
 
-        void add(LoopStepMetrics m) {
+        void add(LoopStepMetrics m, double stepDt) {
             qEvap += m.qEvap();
             qCond += m.qCond();
             wMech += m.wMech();
@@ -979,16 +980,25 @@ public final class ComponentThermalSteamSolver {
             dmCond += m.dmCond();
             dmRelief += m.dmRelief();
             dmOpenExhaust += m.dmOpenExhaust();
-            lastRpmTarget = m.rpmTarget();
+            if (stepDt > 0.0 && Double.isFinite(stepDt)) {
+                rpmTargetWeightedSum += m.rpmTarget() * stepDt;
+                rpmTargetTimeWeight += stepDt;
+            }
         }
 
         LoopStepMetrics finish(double originalDt, double kSuPerU) {
             double suOutput = (wMech / originalDt) * kSuPerU;
-            double baseCapacity = SteamLoopState.computeBaseCapacity(suOutput, lastRpmTarget);
+            // F-4/O3: rpmTarget is the time-weighted average over all accepted
+            // (sub)steps so it stays rate-consistent with suOutput instead of
+            // only reflecting the final substep.
+            double rpmTarget = (rpmTargetTimeWeight > 0.0)
+                    ? (rpmTargetWeightedSum / rpmTargetTimeWeight)
+                    : 0.0;
+            double baseCapacity = SteamLoopState.computeBaseCapacity(suOutput, rpmTarget);
             return new LoopStepMetrics(
                     qEvap, qCond, wMech, qLossToRoom, qLossEnv, qRelief, qOpenExhaust,
                     dmEvap, dmWork, dmCond, dmRelief, dmOpenExhaust,
-                    suOutput, lastRpmTarget, baseCapacity);
+                    suOutput, rpmTarget, baseCapacity);
         }
     }
 }

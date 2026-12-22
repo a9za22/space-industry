@@ -7,6 +7,8 @@ import com.spaceindustry.neoforge.registry.ModCreativeTabs;
 import com.spaceindustry.neoforge.registry.ModItems;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
 @Mod(SpaceIndustryMod.MOD_ID)
@@ -18,6 +20,7 @@ public final class SpaceIndustryMod {
         ModBlockEntities.BLOCK_ENTITIES.register(modEventBus);
         ModItems.ITEMS.register(modEventBus);
         ModCreativeTabs.TABS.register(modEventBus);
+        modEventBus.addListener(SpaceIndustryMod::registerCapabilities);
 
         NeoForge.EVENT_BUS.addListener(RoomEventHandlers::onLevelTickPost);
         NeoForge.EVENT_BUS.addListener(RoomEventHandlers::onBlockBreak);
@@ -26,5 +29,14 @@ public final class SpaceIndustryMod {
         NeoForge.EVENT_BUS.addListener(RoomEventHandlers::onNeighborNotify);
         NeoForge.EVENT_BUS.addListener(RoomEventHandlers::onChunkLoad);
         NeoForge.EVENT_BUS.addListener(RoomEventHandlers::onChunkUnload);
+    }
+
+    private static void registerCapabilities(RegisterCapabilitiesEvent event) {
+        event.registerBlockEntity(Capabilities.FluidHandler.BLOCK,
+                ModBlockEntities.EVAPORATOR_CASING.get(), (be, side) -> be.getFluidHandler(side));
+        event.registerBlockEntity(Capabilities.FluidHandler.BLOCK,
+                ModBlockEntities.CONDENSER_BANK.get(), (be, side) -> be.getFluidHandler(side));
+        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK,
+                ModBlockEntities.FIREBOX_GRATE.get(), (be, side) -> be.getItemHandler(side));
     }
 }

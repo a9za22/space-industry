@@ -1,6 +1,13 @@
 {
   "itemGroup.spaceindustry": "空间工业：初燃",
-  "block.spaceindustry.heat_grille": "换热格栅",
+  "block.spaceindustry.firebox_grate": "砌筑火膛栅",
+  "block.spaceindustry.conductive_plate": "定向导热板",
+  "block.spaceindustry.thermal_louver": "机械风门",
+  "block.spaceindustry.evaporator_casing": "蒸发壁",
+  "block.spaceindustry.steam_piston": "往复热压活塞",
+  "block.spaceindustry.pressure_relief_valve": "泄压哨阀",
+  "block.spaceindustry.condenser_bank": "冷凝管排",
+  "block.spaceindustry.wall_thermometer": "墙面温度计",
   "block.spaceindustry.thermal_duct": "导热风管",
   "item.spaceindustry.biomass_briquette": "压缩生物质燃料",
   "item.spaceindustry.engineering_analyzer": "工程分析仪"

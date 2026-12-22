@@ -5,7 +5,7 @@ import com.spaceindustry.core.spatial.RoomStatus;
 import com.spaceindustry.core.spatial.ScannedRoom;
 import com.spaceindustry.core.spatial.SkylightResult;
 import com.spaceindustry.neoforge.SpaceIndustryMod;
-import com.spaceindustry.neoforge.block.HeatGrilleBlock;
+import com.spaceindustry.neoforge.block.components.ThermalLouverBlock;
 import com.spaceindustry.neoforge.registry.ModBlocks;
 import com.spaceindustry.neoforge.registry.ModItems;
 import com.spaceindustry.neoforge.state.RoomWorldManager;
@@ -77,9 +77,9 @@ public final class SpaceIndustryGameTests {
 
         // Shared wall grille (6,2,4) at 40% and pass-through hopper (6,1,3) facing WEST.
         // The hopper's axial sides are storage blocks so RoomScanner confirms the pass-through.
-        helper.setBlock(new BlockPos(ox + 6, oy + 2, oz + 4), ModBlocks.HEAT_GRILLE.get().defaultBlockState()
-                .setValue(HeatGrilleBlock.FACING, Direction.EAST)
-                .setValue(HeatGrilleBlock.OPENING, 4));
+        helper.setBlock(new BlockPos(ox + 6, oy + 2, oz + 4), ModBlocks.THERMAL_LOUVER.get().defaultBlockState()
+                .setValue(ThermalLouverBlock.FACING, Direction.EAST)
+                .setValue(ThermalLouverBlock.OPENING, 40));
         helper.setBlock(new BlockPos(ox + 6, oy + 1, oz + 3), Blocks.HOPPER.defaultBlockState()
                 .setValue(HopperBlock.FACING, Direction.WEST));
         helper.setBlock(new BlockPos(ox + 5, oy + 1, oz + 3), Blocks.BARREL);
@@ -119,7 +119,7 @@ public final class SpaceIndustryGameTests {
     @GameTest(templateNamespace = SpaceIndustryMod.MOD_ID, template = "empty_16x10x16")
     public static void retainedBlockLoot(GameTestHelper h) {
         BlockPos pos = h.absolutePos(new BlockPos(2, 2, 2));
-        for (Block block : List.of(ModBlocks.HEAT_GRILLE.get(), ModBlocks.THERMAL_DUCT.get())) {
+        for (Block block : List.of(ModBlocks.THERMAL_LOUVER.get(), ModBlocks.THERMAL_DUCT.get())) {
             var drops = Block.getDrops(block.defaultBlockState(), h.getLevel(), pos, null);
             h.assertTrue(drops.size() == 1 && drops.getFirst().is(block.asItem()), "Missing block drop " + block);
         }
@@ -362,16 +362,16 @@ public final class SpaceIndustryGameTests {
         RoomWorldManager mgr = RoomWorldManager.get(helper.getLevel());
         mgr.loadFromSavedData(new SpaceIndustrySavedData());
 
-        // Starting opening is 4 (40%); right-click increments to 5 (50%)
+        // Starting opening is 40%; right-click increments to 50%
         BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(grilleAbs), Direction.UP, grilleAbs, false);
         helper.getLevel().getBlockState(grilleAbs).useWithoutItem(helper.getLevel(), player, hit);
-        helper.assertTrue(helper.getBlockState(grilleRel).getValue(HeatGrilleBlock.OPENING) == 5, "Right-click must increment grille to 50%");
+        helper.assertTrue(helper.getBlockState(grilleRel).getValue(ThermalLouverBlock.OPENING) == 50, "Right-click must increment louver to 50%");
 
-        // Clamp upper bound at 10 (100%)
+        // Clamp upper bound at 100 (100%)
         for (int i = 0; i < 8; i++) {
             helper.getLevel().getBlockState(grilleAbs).useWithoutItem(helper.getLevel(), player, hit);
         }
-        helper.assertTrue(helper.getBlockState(grilleRel).getValue(HeatGrilleBlock.OPENING) == 10, "Grille must clamp at 100%");
+        helper.assertTrue(helper.getBlockState(grilleRel).getValue(ThermalLouverBlock.OPENING) == 100, "Louver must clamp at 100%");
 
         // Analyzer report on greenhouse farmland and preview on empty space
         mgr.forceRescan(List.of(helper.absolutePos(new BlockPos(6, 2, 5)), bedAbs));
@@ -386,12 +386,12 @@ public final class SpaceIndustryGameTests {
 
         // Analyzer must not adjust grille
         helper.getLevel().getBlockState(grilleAbs).useWithoutItem(helper.getLevel(), player, hit);
-        helper.assertTrue(helper.getBlockState(grilleRel).getValue(HeatGrilleBlock.OPENING) == 10, "Analyzer must not adjust grille");
+        helper.assertTrue(helper.getBlockState(grilleRel).getValue(ThermalLouverBlock.OPENING) == 100, "Analyzer must not adjust louver");
         player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
         for (int i = 0; i < 12; i++) {
             helper.getLevel().getBlockState(grilleAbs).useWithoutItem(helper.getLevel(), player, hit);
         }
-        helper.assertTrue(helper.getBlockState(grilleRel).getValue(HeatGrilleBlock.OPENING) == 0, "Grille must clamp at 0%");
+        helper.assertTrue(helper.getBlockState(grilleRel).getValue(ThermalLouverBlock.OPENING) == 0, "Louver must clamp at 0%");
         mgr.loadFromSavedData(new SpaceIndustrySavedData());
         helper.succeed();
     }

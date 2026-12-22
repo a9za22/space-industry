@@ -28,7 +28,7 @@ public final class RoomEventHandlers {
     public static void onBlockPlace(BlockEvent.EntityPlaceEvent event) {
         if (event.getLevel() instanceof ServerLevel serverLevel) {
             Block placed = event.getPlacedBlock().getBlock();
-            if (placed == ModBlocks.HEAT_GRILLE.get() || placed == ModBlocks.THERMAL_DUCT.get()) {
+            if (placed == ModBlocks.THERMAL_LOUVER.get() || placed == ModBlocks.THERMAL_DUCT.get()) {
                 RoomWorldManager.get(serverLevel).onAnchorPlaced(event.getPos());
             } else {
                 RoomWorldManager.get(serverLevel).onBlockChanged(event.getPos());

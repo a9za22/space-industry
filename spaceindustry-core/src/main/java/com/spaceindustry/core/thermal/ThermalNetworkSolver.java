@@ -83,6 +83,7 @@ public final class ThermalNetworkSolver {
                         edgeLossCoeff[e] = 0.5 * u * dl.totalShellConductanceK();
                     }
                 }
+                case ThermalEdge.ConductivePlate plate -> edgeG[e] = plate.conductance();
             }
         }
 

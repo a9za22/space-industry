@@ -26,6 +26,13 @@ import java.util.Objects;
  */
 public final class SteamFluidPortController {
     public static final int MILLIBUCKETS_PER_KILOGRAM = 1000;
+    /**
+     * Water tank capacity contributed by each evaporator casing block:
+     * 4000 mB (4.0 kg) per casing. The fill-only view caps inflow by
+     * {@code max(0, N_evap * WATER_CAP_PER_CASING_MB - currentWaterMb)} so a
+     * single port can never overfill the shared {@code M_water} inventory.
+     */
+    public static final int WATER_CAP_PER_CASING_MB = 4000;
 
     public SteamFluidPortController() {
     }
@@ -38,6 +45,63 @@ public final class SteamFluidPortController {
      */
     public int fill(SteamLoopState loop, long expectedGeneration, boolean frozen, int amountMb, boolean execute) {
         return apply(FluidPortDirection.EVAP_FILL_ONLY, loop, expectedGeneration, frozen, amountMb, execute);
+    }
+
+    /**
+     * Capped fill-only evaporator port (T3-L-4): injects up to
+     * {@code min(amountMb, maxFillMb)} into {@code M_water} when generation
+     * matches and the loop is not frozen.
+     *
+     * @return actually filled millibuckets
+     */
+    public int fill(
+            SteamLoopState loop,
+            long expectedGeneration,
+            boolean frozen,
+            int amountMb,
+            int maxFillMb,
+            boolean execute
+    ) {
+        if (amountMb <= 0 || maxFillMb <= 0) {
+            return 0;
+        }
+        return apply(FluidPortDirection.EVAP_FILL_ONLY, loop, expectedGeneration, frozen,
+                Math.min(amountMb, maxFillMb), execute);
+    }
+
+    /**
+     * Whole-millibucket water tank capacity for {@code casingCount}
+     * evaporator casings.
+     */
+    public static int waterTankCapacityMb(int casingCount) {
+        if (casingCount <= 0) {
+            return 0;
+        }
+        long total = (long) casingCount * (long) WATER_CAP_PER_CASING_MB;
+        return total > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) total;
+    }
+
+    /**
+     * Fill headroom in whole millibuckets:
+     * {@code max(0, N_evap * WATER_CAP_PER_CASING_MB - ceil(M_water * 1000))}.
+     */
+    public static int waterHeadroomMb(SteamLoopState loop, int casingCount) {
+        Objects.requireNonNull(loop, "loop");
+        int capacityMb = waterTankCapacityMb(casingCount);
+        if (capacityMb <= 0) {
+            return 0;
+        }
+        double waterKg = loop.waterMassKg();
+        if (!(waterKg > 0.0)) {
+            return capacityMb;
+        }
+        if (Double.isInfinite(waterKg)) {
+            return 0;
+        }
+        double scaled = waterKg * MILLIBUCKETS_PER_KILOGRAM;
+        long currentMb = (scaled >= Integer.MAX_VALUE) ? Integer.MAX_VALUE : (long) Math.ceil(scaled);
+        long headroom = (long) capacityMb - currentMb;
+        return headroom <= 0L ? 0 : (int) headroom;
     }
 
     /**
@@ -97,7 +161,7 @@ public final class SteamFluidPortController {
      * {@code mb} with {@code mb / 1000.0 <= massKg}. Uses exact double kg
      * threshold comparisons to avoid rounding-up dupes or truncation loss.
      */
-    static int availableMillibuckets(double massKg) {
+    public static int availableMillibuckets(double massKg) {
         if (!(massKg > 0.0)) {
             return 0;
         }

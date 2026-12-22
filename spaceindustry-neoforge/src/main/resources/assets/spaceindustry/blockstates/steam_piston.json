@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "axis=x": {
+      "y": 90,
+      "model": "spaceindustry:block/steam_piston",
+      "x": 90
+    },
+    "axis=y": {
+      "model": "spaceindustry:block/steam_piston"
+    },
+    "axis=z": {
+      "y": 90,
+      "model": "spaceindustry:block/steam_piston"
+    }
+  }
+}

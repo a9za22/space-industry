@@ -12,6 +12,7 @@ import com.spaceindustry.core.spatial.ScannedRoom;
 import com.spaceindustry.core.spatial.SkylightResult;
 import com.spaceindustry.core.steam.ComponentThermalSteamSolver;
 import com.spaceindustry.core.steam.ComponentThermalSteamSolver.ComponentInput;
+import com.spaceindustry.core.steam.ConductivePlateAccounting;
 import com.spaceindustry.core.steam.SolverStepResult;
 import com.spaceindustry.core.steam.SteamBranchSpec;
 import com.spaceindustry.core.steam.SteamLoopState;
@@ -19,7 +20,9 @@ import com.spaceindustry.core.thermal.ThermalEdge;
 import com.spaceindustry.core.world.CellKind;
 import com.spaceindustry.core.world.Direction6;
 import com.spaceindustry.core.world.VoxelPos;
-import com.spaceindustry.neoforge.block.HeatGrilleBlock;
+import com.spaceindustry.neoforge.block.components.ThermalLouverBlock;
+import com.spaceindustry.neoforge.registry.ModBlocks;
+import com.spaceindustry.neoforge.world.MaterialClassifier;
 import com.spaceindustry.neoforge.world.NeoForgeWorldView;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -128,7 +131,13 @@ public final class RoomWorldManager {
             if (voxels.isEmpty()) {
                 return params.ambientTempC();
             }
-            return params.ambientTempC() + storedHeatU / (params.heatCapacityPerVoxel() * voxels.size());
+            double capacity = (scan != null)
+                    ? scan.effectiveHeatCapacityU(params)
+                    : params.heatCapacityPerVoxel() * voxels.size();
+            if (!(capacity > 0.0)) {
+                return params.ambientTempC();
+            }
+            return params.ambientTempC() + storedHeatU / capacity;
         }
 
         public String trendArrow() {
@@ -281,6 +290,8 @@ public final class RoomWorldManager {
         dirtySeeds.clear();
         pendingRescanChunks.clear();
         rescanCooldownTicks = -1;
+        maxSubstepResidualPerSec = 0.0;
+        maxMassResidualKg = 0.0;
 
         for (SpaceIndustrySavedData.PersistedRoom pr : data.rooms()) {
             ScannedRoom placeholder = ScannedRoom.simple(pr.status(), pr.voxels(), 0, 0, pr.exposedConductance());
@@ -303,6 +314,60 @@ public final class RoomWorldManager {
             r.lastTempC = r.computeTemp(params);
             savedData.addInjectedHeat(heatU);
             persistToSavedData();
+        }
+    }
+
+    /**
+     * Injects real firebox combustion heat into the room owning (or adjacent
+     * to) the firebox position and accounts it in the fuel-heat ledger.
+     */
+    public void injectFuelHeat(BlockPos sourcePos, double heatU) {
+        RuntimeRoom r = roomForInjection(sourcePos);
+        if (r != null && r.status == RoomStatus.CLOSED) {
+            r.storedHeatU += heatU;
+            r.lastTempC = r.computeTemp(params);
+            savedData.addFuelHeat(heatU);
+            persistToSavedData();
+        }
+    }
+
+    private RuntimeRoom roomForInjection(BlockPos pos) {
+        RuntimeRoom r = roomAt(pos);
+        if (r != null) {
+            return r;
+        }
+        for (Direction dir : Direction.values()) {
+            r = roomAt(pos.relative(dir));
+            if (r != null && r.status == RoomStatus.CLOSED) {
+                return r;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Updates the observed opening of an existing direct-louver/grille thermal
+     * edge without triggering a full rescan or freezing the room.
+     */
+    public void updateLouverOpening(BlockPos pos, double opening) {
+        if (pos == null) {
+            return;
+        }
+        VoxelPos vp = NeoForgeWorldView.toVoxelPos(pos);
+        double clamped = Math.max(0.0, Math.min(1.0, opening));
+        boolean changed = false;
+        for (int i = 0; i < edgeRecords.size(); i++) {
+            EdgeRecord record = edgeRecords.get(i);
+            if (record.kind == EdgeKind.DIRECT_GRILLE && vp.equals(record.pos)) {
+                edgeRecords.set(i, new EdgeRecord(
+                        record.kind, record.roomAId, record.roomBId, record.pos,
+                        clamped, record.openingB, record.doorCount, record.ductLength,
+                        record.totalShellConductanceK, record.valid, record.requiredChunks));
+                changed = true;
+            }
+        }
+        if (changed) {
+            rebuildTopologyRooms();
         }
     }
 
@@ -726,11 +791,24 @@ public final class RoomWorldManager {
         double[] storedBefore = new double[n];
         double[] envG = new double[n];
         double[] explicitQ = new double[n];
+        // F-2/O4: classify every physical conductive plate once globally across
+        // the active network (interior precedence over exterior shell).
+        List<ScannedRoom> activeScans = new ArrayList<>(n);
+        for (RuntimeRoom rr : active) {
+            activeScans.add(rr.scan);
+        }
+        Map<VoxelPos, ConductivePlateAccounting> networkPlates =
+                ConductivePlateAccounting.classifyNetworkPlates(activeScans);
+        double plateFaceG = MaterialClassifier.classify(
+                ModBlocks.CONDUCTIVE_PLATE.get().defaultBlockState()).tier().conductancePerFace();
         for (int i = 0; i < n; i++) {
             RuntimeRoom rr = active.get(i);
-            caps[i] = params.heatCapacityPerVoxel() * rr.voxels.size();
+            caps[i] = rr.scan.effectiveHeatCapacityU(params);
             storedBefore[i] = rr.storedHeatU;
-            envG[i] = rr.scan.exposedConductance();
+            // Strip the per-room plate face charges first; unique physical
+            // plates are re-routed once globally below.
+            double shellPlateFaces = rr.scan.conductivePlateShellPositions().size();
+            envG[i] = Math.max(0.0, rr.scan.exposedConductance() - shellPlateFaces * plateFaceG);
         }
 
         // Map authoritative topology edges (DirectGrille / DuctLink / OpenSharedDoor)
@@ -745,6 +823,37 @@ public final class RoomWorldManager {
             }
             activeEdges.add(record.toThermalEdge(ia, ib));
             activeBindings.add(record);
+        }
+
+        // Route each unique physical plate to exactly one channel (interior
+        // edge conductance or exterior shell conductance) at most once.
+        double plateConductance = MaterialClassifier.classify(
+                ModBlocks.CONDUCTIVE_PLATE.get().defaultBlockState()).tier().conductancePerFace();
+        for (Map.Entry<VoxelPos, ConductivePlateAccounting> entry : networkPlates.entrySet()) {
+            VoxelPos platePos = entry.getKey();
+            ConductivePlateAccounting accounting = entry.getValue();
+            List<Integer> bordering = new ArrayList<>();
+            for (int i = 0; i < n; i++) {
+                ScannedRoom scan = active.get(i).scan;
+                if (scan.conductivePlateInteriorPositions().contains(platePos)
+                        || scan.conductivePlateShellPositions().contains(platePos)) {
+                    bordering.add(i);
+                }
+            }
+            if (bordering.isEmpty()) {
+                continue;
+            }
+            ConductivePlateAccounting.PlateSplit split = accounting.split(plateConductance);
+            if (split.exteriorEnvConductanceUPerC() > 0.0) {
+                envG[bordering.get(0)] += split.exteriorEnvConductanceUPerC();
+            } else if (split.interiorConductanceUPerC() > 0.0 && bordering.size() >= 2) {
+                double share = split.interiorConductanceUPerC() / (bordering.size() - 1);
+                int first = bordering.get(0);
+                for (int k = 1; k < bordering.size(); k++) {
+                    activeEdges.add(new ThermalEdge.ConductivePlate(first, bordering.get(k), share));
+                    activeBindings.add(null);
+                }
+            }
         }
 
         List<SteamBranchSpec> branches = steamLoops.branchSpecs(activeLoopList, idToIndex);
@@ -777,13 +886,16 @@ public final class RoomWorldManager {
         }
         savedData.addEnvLoss(sumEnv);
         savedData.addDuctLoss(sumDuct);
-        steamLoops.afterCommittedStep(activeLoopList);
+        steamLoops.afterCommittedStep(activeLoopList, res.loopMetrics());
 
         // Observed flows are transient: rebuilt after each committed step from
         // authoritative edges; they never drive topology.
         observedFlows.clear();
         for (int e = 0; e < activeBindings.size(); e++) {
             EdgeRecord record = activeBindings.get(e);
+            if (record == null) {
+                continue;
+            }
             if (record.kind == EdgeKind.DIRECT_GRILLE && record.pos != null) {
                 double powerAToB = res.edgeHeatAtoB()[e] / dt;
                 observedFlows.add(new GrilleFlow(
@@ -861,7 +973,7 @@ public final class RoomWorldManager {
 
     public List<String> buildAnalyzerReport(BlockPos clicked, Direction hitFace) {
         if (roomAt(clicked) != null || (level.isLoaded(clicked)
-                && level.getBlockState(clicked).getBlock() instanceof HeatGrilleBlock)) {
+                && level.getBlockState(clicked).getBlock() instanceof ThermalLouverBlock)) {
             return buildAnalyzerReport(clicked);
         }
         BlockPos near = clicked.relative(hitFace);
@@ -874,7 +986,7 @@ public final class RoomWorldManager {
         List<String> lines = new ArrayList<>();
         if (level.isLoaded(targetPos)) {
             BlockState state = level.getBlockState(targetPos);
-            if (state.getBlock() instanceof HeatGrilleBlock) return grilleReport(targetPos, state);
+            if (state.getBlock() instanceof ThermalLouverBlock) return grilleReport(targetPos, state);
         }
 
         RuntimeRoom room = roomAt(targetPos);
@@ -930,7 +1042,7 @@ public final class RoomWorldManager {
     }
 
     private List<String> grilleReport(BlockPos pos, BlockState state) {
-        Direction front = state.getValue(HeatGrilleBlock.FACING);
+        Direction front = state.getValue(ThermalLouverBlock.FACING);
         Direction back = front.getOpposite();
         RuntimeRoom a = roomAt(pos.relative(back));
         RuntimeRoom b = roomAt(pos.relative(front));
@@ -950,7 +1062,7 @@ public final class RoomWorldManager {
                 }
             }
         }
-        lines.add(String.format("换热格栅 · 开度 %d%% · %s", state.getValue(HeatGrilleBlock.OPENING) * 10, flowText));
+        lines.add(String.format("机械风门 · 开度 %d%% · %s", state.getValue(ThermalLouverBlock.OPENING), flowText));
         lines.add(grilleSide(back, a));
         lines.add(grilleSide(front, b));
         return lines;

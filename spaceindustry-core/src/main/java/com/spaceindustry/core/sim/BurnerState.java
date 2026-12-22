@@ -218,6 +218,25 @@ public final class BurnerState {
                 coalBurnedSeconds, briquetteBurnedSeconds, flameoutSeconds, smotherSeconds, firstBriquetteBurnTime);
     }
 
+    /**
+     * Resets every mutable field to fresh-burner defaults. Used by
+     * {@code FireboxGrateState.onRemoved()} so retained references to this
+     * burner never leak stale lit fuel, smothered state or burn statistics.
+     */
+    public void reset() {
+        coalBuffer = 0;
+        briquetteBuffer = 0;
+        unlimitedCoal = false;
+        activeFuel = FuelType.NONE;
+        remainingFuelSeconds = 0.0;
+        smothered = false;
+        coalBurnedSeconds = 0.0;
+        briquetteBurnedSeconds = 0.0;
+        flameoutSeconds = 0.0;
+        smotherSeconds = 0.0;
+        firstBriquetteBurnTime = Double.NaN;
+    }
+
     public static BurnerState fromSnapshot(SimParams params, Snapshot snap) {
         BurnerState b = new BurnerState(params);
         b.coalBuffer = snap.coalBuffer();

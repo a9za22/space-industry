@@ -2,7 +2,11 @@ package com.spaceindustry.core;
 
 import com.spaceindustry.core.config.SimParams;
 import com.spaceindustry.core.sim.HeatLedger;
+import com.spaceindustry.core.sim.BurnerState;
+import com.spaceindustry.core.sim.FuelType;
+import com.spaceindustry.core.steam.FireboxGrateState;
 import com.spaceindustry.core.steam.SaturationCurve;
+import com.spaceindustry.core.steam.SteamFluidPortController;
 import com.spaceindustry.core.steam.SteamLoopState;
 import com.spaceindustry.core.steam.SteamMassLedger;
 import com.spaceindustry.core.steam.SteamParams;
@@ -157,5 +161,128 @@ class SteamStateAndEosTest {
         assertEquals(SteamParams.defaults(), SteamParams.defaults());
         assertEquals(SimParams.defaults(), SimParams.defaults());
         assertEquals(SimParams.defaults().hashCode(), SimParams.defaults().hashCode());
+    }
+
+    private static SteamParams paramsWith(double pAtmKpa, double etaCap, double etaLoss) {
+        SteamParams d = SteamParams.defaults();
+        return new SteamParams(pAtmKpa, d.pMaxKpa(), d.latentHeatHfg(), d.kEvap(), d.kCond(),
+                d.kEos(), d.vCell(), d.vMin(), d.condCapKgPerPipe(), d.dPiston(),
+                d.etaMech(), etaCap, etaLoss, d.kSuPerU(), d.kRpm(),
+                d.pRatedKpa(), d.rpmMax(), d.pReliefDefaultKpa(),
+                d.solidThermalMassPerBrick(), d.openExhaustCoeff(), d.reliefCoeff(),
+                d.maxIter(), d.maxSubsplits(), d.saturationCurve());
+    }
+
+    @Test void steamParamsRejectNonFiniteAtmosphereAndEfficiencies() {
+        assertThrows(IllegalArgumentException.class,
+                () -> paramsWith(Double.NaN, 0.85, 0.08),
+                "NaN pAtmKpa must be rejected");
+        assertThrows(IllegalArgumentException.class,
+                () -> paramsWith(Double.POSITIVE_INFINITY, 0.85, 0.08),
+                "infinite pAtmKpa must be rejected");
+        assertThrows(IllegalArgumentException.class,
+                () -> paramsWith(101.325, Double.NaN, 0.08),
+                "NaN etaCap must be rejected");
+        assertThrows(IllegalArgumentException.class,
+                () -> paramsWith(101.325, 0.85, Double.NaN),
+                "NaN etaLoss must be rejected");
+        assertThrows(IllegalArgumentException.class,
+                () -> paramsWith(101.325, Double.POSITIVE_INFINITY, 0.08),
+                "infinite etaCap must be rejected");
+        assertThrows(IllegalArgumentException.class,
+                () -> paramsWith(101.325, 0.96, 0.0),
+                "etaCap above 0.95 must be rejected");
+        assertThrows(IllegalArgumentException.class,
+                () -> paramsWith(101.325, 0.85, 0.11),
+                "etaCap + etaLoss above 0.95 must be rejected");
+        // Documented 1e-9 tolerance accepts decimal sums such as 0.85 + 0.10 = 0.9500000000000001.
+        SteamParams boundary = paramsWith(101.325, 0.85, 0.10);
+        assertEquals(0.95, boundary.etaCap() + boundary.etaLoss(), 1e-9);
+    }
+
+    @Test void ledgersRejectNonFiniteValuesAndNonPositiveDt() {
+        HeatLedger hl = new HeatLedger(1000.0);
+        assertThrows(IllegalArgumentException.class,
+                () -> hl.recordSteamSubstep(0.0, 1100.0, 200.0, 20.0, 5.0, 10.0, 30.0, 15.0, 12.0, 8.0, 0.0),
+                "dt == 0 must be rejected");
+        assertThrows(IllegalArgumentException.class,
+                () -> hl.recordSteamSubstep(-0.25, 1100.0, 200.0, 20.0, 5.0, 10.0, 30.0, 15.0, 12.0, 8.0, 0.0),
+                "negative dt must be rejected");
+        assertThrows(IllegalArgumentException.class,
+                () -> hl.recordSteamSubstep(Double.NaN, 1100.0, 200.0, 20.0, 5.0, 10.0, 30.0, 15.0, 12.0, 8.0, 0.0),
+                "NaN dt must be rejected");
+        assertThrows(IllegalArgumentException.class,
+                () -> hl.recordSteamSubstep(0.25, Double.NaN, 200.0, 20.0, 5.0, 10.0, 30.0, 15.0, 12.0, 8.0, 0.0),
+                "NaN stored heat must be rejected");
+        assertThrows(IllegalArgumentException.class,
+                () -> hl.recordSteamSubstep(0.25, 1100.0, Double.POSITIVE_INFINITY, 20.0, 5.0, 10.0, 30.0, 15.0, 12.0, 8.0, 0.0),
+                "infinite burner heat must be rejected");
+
+        SteamMassLedger ml = new SteamMassLedger(10.0);
+        assertThrows(IllegalArgumentException.class,
+                () -> ml.recordSubstep(0.0, 8.0, 1.0, 0.6, 0.3, 0.5, 0.4, 0.1, 0.1),
+                "dt == 0 must be rejected");
+        assertThrows(IllegalArgumentException.class,
+                () -> ml.recordSubstep(Double.NaN, 8.0, 1.0, 0.6, 0.3, 0.5, 0.4, 0.1, 0.1),
+                "NaN dt must be rejected");
+        assertThrows(IllegalArgumentException.class,
+                () -> ml.recordSubstep(0.25, 8.0, Double.NaN, 0.6, 0.3, 0.5, 0.4, 0.1, 0.1),
+                "NaN condensate mass must be rejected");
+        assertThrows(IllegalArgumentException.class,
+                () -> ml.recordSubstep(0.25, 8.0, 1.0, 0.6, 0.3, 0.5, 0.4, Double.POSITIVE_INFINITY, 0.1),
+                "infinite relief mass must be rejected");
+    }
+
+    @Test void fireboxOnRemovedResetsWrappedBurnerReference() {
+        FireboxGrateState grate = new FireboxGrateState(SimParams.defaults());
+        assertEquals(2, grate.loadCoal(2));
+        assertEquals(1, grate.loadBriquette(1));
+        BurnerState retained = grate.burner();
+        grate.tick(0.25, 120.0, false, false, 0.0);
+        grate.tick(0.25, 160.0, false, false, 0.25);
+        assertTrue(retained.isSmothered(), "burner must be smothered at 160 C");
+        assertEquals(FuelType.BRIQUETTE, retained.activeFuel(), "briquette has priority and must be lit");
+        assertTrue(retained.briquetteBurnedSeconds() > 0.0);
+
+        FireboxGrateState.RemovedFuel removed = grate.onRemoved();
+        assertEquals(2, removed.coal(), "unignited coal slot is returned");
+        assertEquals(0, removed.briquette(), "the lit briquette is never refunded");
+        assertTrue(grate.isRemoved());
+        assertEquals(FuelType.NONE, retained.activeFuel(), "retained burner must be cleared");
+        assertEquals(0.0, retained.remainingFuelSeconds(), 0.0, "retained burner fuel seconds must clear");
+        assertTrue(!retained.isSmothered(), "retained burner smothered flag must clear");
+        assertEquals(0, retained.coalBuffer());
+        assertEquals(0, retained.briquetteBuffer());
+        assertEquals(0.0, retained.briquetteBurnedSeconds(), 0.0, "retained burner stats must reset");
+        assertEquals(0, grate.onRemoved().total(), "onRemoved must be one-shot");
+    }
+
+    @Test void steamFluidPortCappedFillRespectsCasingHeadroom() {
+        SteamFluidPortController controller = new SteamFluidPortController();
+        SteamLoopState loop = SteamLoopState.empty("cap-loop", 5L, 4.0, 2.0);
+        assertEquals(4000, SteamFluidPortController.WATER_CAP_PER_CASING_MB);
+        assertEquals(8000, SteamFluidPortController.waterTankCapacityMb(2));
+        assertEquals(8000, SteamFluidPortController.waterHeadroomMb(loop, 2));
+
+        int simulated = controller.fill(loop, 5L, false, 5000, 8000, false);
+        assertEquals(5000, simulated, "SIMULATE returns capped preview without mutating");
+        assertEquals(0.0, loop.waterMassKg(), 0.0);
+
+        int first = controller.fill(loop, 5L, false, 3000, 8000, true);
+        assertEquals(3000, first);
+        assertEquals(3.0, loop.waterMassKg(), 0.0);
+        assertEquals(5000, SteamFluidPortController.waterHeadroomMb(loop, 2));
+
+        // Request exceeds remaining headroom: only 5000 mB ... but 2 casings cap 8000.
+        int second = controller.fill(loop, 5L, false, 6000, 5000, true);
+        assertEquals(5000, second, "capped fill must clamp to remaining headroom");
+        assertEquals(8.0, loop.waterMassKg(), 0.0);
+        assertEquals(0, SteamFluidPortController.waterHeadroomMb(loop, 2));
+        int full = controller.fill(loop, 5L, false, 1000, 0, true);
+        assertEquals(0, full, "zero headroom must reject further fill");
+        assertEquals(8.0, loop.waterMassKg(), 0.0);
+        // Stale generation rejection still applies to the capped overload.
+        assertEquals(0, controller.fill(loop, 4L, false, 100, 4000, true));
+        assertEquals(0, controller.fill(loop, 5L, true, 100, 4000, true));
     }
 }

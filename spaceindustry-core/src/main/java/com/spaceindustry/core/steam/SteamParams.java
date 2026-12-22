@@ -36,22 +36,28 @@ public record SteamParams(
     public static final double MAX_ETA_CAP_PLUS_LOSS = 0.95;
 
     public SteamParams {
-        if (Math.abs(pAtmKpa - STANDARD_ATMOSPHERE_KPA) > 1e-9) {
+        if (!Double.isFinite(pAtmKpa)
+                || Math.abs(pAtmKpa - STANDARD_ATMOSPHERE_KPA) > 1e-9) {
             throw new IllegalArgumentException(
                     "pAtmKpa must equal " + STANDARD_ATMOSPHERE_KPA + " kPa, got " + pAtmKpa);
         }
-        if (etaCap < 0.0 || etaLoss < 0.0 || etaCap + etaLoss > MAX_ETA_CAP_PLUS_LOSS + 1e-9) {
+        // Finite guards (M-1) close the NaN loophole in comparisons. The 1e-9
+        // tolerance absorbs decimal rounding of legal sums such as 0.85 + 0.10,
+        // which evaluate to 0.9500000000000001 in binary floating point.
+        if (!Double.isFinite(etaCap) || !Double.isFinite(etaLoss)
+                || etaCap < 0.0 || etaLoss < 0.0
+                || etaCap + etaLoss > MAX_ETA_CAP_PLUS_LOSS + 1e-9) {
             throw new IllegalArgumentException(
                     "etaCap + etaLoss must be within [0, " + MAX_ETA_CAP_PLUS_LOSS + "], got "
                             + etaCap + " + " + etaLoss);
         }
-        if (!(pMaxKpa > 0.0)) {
+        if (!Double.isFinite(pMaxKpa) || !(pMaxKpa > 0.0)) {
             throw new IllegalArgumentException("pMaxKpa must be positive, got " + pMaxKpa);
         }
-        if (!(latentHeatHfg > 0.0)) {
+        if (!Double.isFinite(latentHeatHfg) || !(latentHeatHfg > 0.0)) {
             throw new IllegalArgumentException("latentHeatHfg must be positive, got " + latentHeatHfg);
         }
-        if (!(vMin > 0.0)) {
+        if (!Double.isFinite(vMin) || !(vMin > 0.0)) {
             throw new IllegalArgumentException("vMin must be positive, got " + vMin);
         }
         if (saturationCurve == null) {

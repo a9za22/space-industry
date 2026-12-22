@@ -60,6 +60,24 @@ public final class FireboxGrateState {
         return burner.addBriquette(count);
     }
 
+    public int extractCoal(int count) {
+        if (removed || count <= 0) {
+            return 0;
+        }
+        int taken = Math.min(count, burner.coalBuffer());
+        burner.setCoalBuffer(burner.coalBuffer() - taken);
+        return taken;
+    }
+
+    public int extractBriquette(int count) {
+        if (removed || count <= 0) {
+            return 0;
+        }
+        int taken = Math.min(count, burner.briquetteBuffer());
+        burner.setBriquetteBuffer(burner.briquetteBuffer() - taken);
+        return taken;
+    }
+
     public void setUnlimitedCoal(boolean unlimitedCoal) {
         if (!removed) {
             burner.setUnlimitedCoal(unlimitedCoal);
@@ -117,8 +135,9 @@ public final class FireboxGrateState {
         }
         int coal = burner.coalBuffer();
         int briquette = burner.briquetteBuffer();
-        burner.removeAllCoal();
-        burner.setBriquetteBuffer(0);
+        // Reset the underlying BurnerState in place so retained references never
+        // observe stale lit fuel, smothered state or burn statistics.
+        burner.reset();
         removed = true;
         return new RemovedFuel(coal, briquette);
     }
