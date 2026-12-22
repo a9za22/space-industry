@@ -59,19 +59,28 @@ public record SteamParams(
         }
     }
 
+    /**
+     * Frozen Phase 0 calibrated defaults. The dual-room reachability sweep
+     * (west hot room 108-138 C, east cold room 38-44 C with one 540 U/s
+     * firebox_grate, a 5 m2 evaporator plate, one base condenser pipe doubled
+     * to two, and closed louver) selected these candidate constants while
+     * keeping T14 conservation/stability tests green. Global invariants
+     * (pAtmKpa = 101.325, etaCap + etaLoss <= 0.95, maxIter = 8,
+     * maxSubsplits = 4 and fixed saturation knots) remain pinned.
+     */
     public static SteamParams defaults() {
         double pMaxKpa = 600.0;
         return new SteamParams(
                 STANDARD_ATMOSPHERE_KPA,
                 pMaxKpa,
                 500.0,
-                3.0,
-                3.0,
+                4.0,
+                1.5,
                 300.0,
                 1.0,
                 0.25,
                 1.0,
-                0.002,
+                0.003,
                 0.75,
                 0.85,
                 0.08,
