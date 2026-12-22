@@ -80,6 +80,8 @@ public final class SpaceIndustrySavedData extends SavedData {
     private boolean discardedLegacySave;
     private double totalConstructionHeat;
     private double totalBreachHeat;
+    private double totalOpenExhaustKg;
+    private double totalOrphanLiquidKg;
     private double totalEnvLoss;
     private double totalDuctLoss;
     private double totalInjectedHeat;
@@ -137,6 +139,24 @@ public final class SpaceIndustrySavedData extends SavedData {
         setDirty();
     }
 
+    public double totalOpenExhaustKg() {
+        return totalOpenExhaustKg;
+    }
+
+    public void addOpenExhaustKg(double value) {
+        this.totalOpenExhaustKg += value;
+        setDirty();
+    }
+
+    public double totalOrphanLiquidKg() {
+        return totalOrphanLiquidKg;
+    }
+
+    public void addOrphanLiquidKg(double value) {
+        this.totalOrphanLiquidKg += value;
+        setDirty();
+    }
+
     public double totalEnvLoss() {
         return totalEnvLoss;
     }
@@ -169,6 +189,8 @@ public final class SpaceIndustrySavedData extends SavedData {
         tag.putInt("schemaVersion", SCHEMA_VERSION);
         tag.putDouble("constructionHeat", totalConstructionHeat);
         tag.putDouble("breachHeat", totalBreachHeat);
+        tag.putDouble("openExhaustKg", totalOpenExhaustKg);
+        tag.putDouble("orphanLiquidKg", totalOrphanLiquidKg);
         tag.putDouble("envLoss", totalEnvLoss);
         tag.putDouble("ductLoss", totalDuctLoss);
         tag.putDouble("injectedHeat", totalInjectedHeat);
@@ -233,6 +255,8 @@ public final class SpaceIndustrySavedData extends SavedData {
         SpaceIndustrySavedData data = new SpaceIndustrySavedData();
         data.totalConstructionHeat = tag.getDouble("constructionHeat");
         data.totalBreachHeat = tag.getDouble("breachHeat");
+        data.totalOpenExhaustKg = tag.getDouble("openExhaustKg");
+        data.totalOrphanLiquidKg = tag.getDouble("orphanLiquidKg");
         data.totalEnvLoss = tag.getDouble("envLoss");
         data.totalDuctLoss = tag.getDouble("ductLoss");
         data.totalInjectedHeat = tag.getDouble("injectedHeat");

@@ -1,5 +1,6 @@
 package com.spaceindustry.neoforge.gametest;
 
+import com.spaceindustry.core.config.SimParams;
 import com.spaceindustry.core.spatial.RoomStatus;
 import com.spaceindustry.core.steam.SteamLoopState;
 import com.spaceindustry.core.thermal.ThermalEdge;
@@ -19,14 +20,17 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.server.level.FullChunkStatus;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -340,6 +344,202 @@ public final class SchemaMigrationAndFreezeGameTests {
                 "idempotent replay must preserve loop identity and port cells");
         mgr.loadFromSavedData(new SpaceIndustrySavedData());
         helper.succeed();
+    }
+
+    @GameTest(templateNamespace = SpaceIndustryMod.MOD_ID, template = "empty_16x10x16")
+    public static void partialRescanWithUnloadedMiddleChunkKeepsSpanningLoopFrozenIntact(
+            GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        RoomWorldManager mgr = RoomWorldManager.get(level);
+        mgr.loadFromSavedData(new SpaceIndustrySavedData());
+
+        BlockPos origin = helper.absolutePos(new BlockPos(0, 0, 0));
+        int[] triple = findThreeConsecutiveFullChunks(level, origin.getX(), origin.getZ());
+        if (triple == null) {
+            int cx = Math.floorDiv(origin.getX(), 16) - 1;
+            int cz = Math.floorDiv(origin.getZ(), 16);
+            for (int dx = 0; dx < 3; dx++) {
+                level.getChunk(cx + dx, cz);
+            }
+            triple = new int[]{cx, cz};
+        }
+        int chunkAx = triple[0];
+        int chunkBx = triple[0] + 1;
+        int chunkCx = triple[0] + 2;
+        int chunkZ = triple[1];
+        mgr.onChunkLoad(chunkAx, chunkZ);
+        mgr.onChunkLoad(chunkBx, chunkZ);
+        mgr.onChunkLoad(chunkCx, chunkZ);
+        helper.assertTrue(mgr.steamLoops().isChunkFull(chunkAx, chunkZ)
+                        && mgr.steamLoops().isChunkFull(chunkBx, chunkZ)
+                        && mgr.steamLoops().isChunkFull(chunkCx, chunkZ),
+                "spanning loop test requires three loaded FULL chunks A, B, C");
+
+        VoxelPos portA = cellInChunk(chunkAx, chunkZ, 8, 3, 8);
+        VoxelPos portB = cellInChunk(chunkBx, chunkZ, 8, 3, 8);
+        VoxelPos portC = cellInChunk(chunkCx, chunkZ, 8, 3, 8);
+        VoxelPos chamberA = cellInChunk(chunkAx, chunkZ, 9, 4, 8);
+        VoxelPos chamberC = cellInChunk(chunkCx, chunkZ, 9, 4, 8);
+        Set<VoxelPos> portCells = Set.of(portA, portB, portC);
+        Set<VoxelPos> chamberCells = Set.of(portA, chamberA, portC, chamberC);
+        Set<VoxelPos> allCells = new HashSet<>(portCells);
+        allCells.addAll(chamberCells);
+        Set<Long> requiredChunks = SteamLoopRuntime.requiredChunksFor(allCells);
+        long chunkAKey = SteamLoopRuntime.chunkKey(chunkAx, chunkZ);
+        long chunkBKey = SteamLoopRuntime.chunkKey(chunkBx, chunkZ);
+        long chunkCKey = SteamLoopRuntime.chunkKey(chunkCx, chunkZ);
+        helper.assertTrue(requiredChunks.equals(Set.of(chunkAKey, chunkBKey, chunkCKey)),
+                "spanning loop requiredChunks must cover chunks A, B and C, got " + requiredChunks);
+
+        SpaceIndustrySavedData.PersistedSteamLoop persisted = new SpaceIndustrySavedData.PersistedSteamLoop(
+                "spanning-loop", 11L, portCells, chamberCells, requiredChunks,
+                4.0, 1.5, 2.0, 0.75, 400.0, 150.0, 3.0, 2.0, 0.5, 33L);
+        SteamLoopRuntime.ActiveLoop loop = mgr.steamLoops().registerLoop(persisted);
+        helper.assertTrue(!loop.frozen(),
+                "registered spanning loop must be ready while chunks A, B and C are loaded");
+
+        mgr.onChunkUnload(chunkBx, chunkZ);
+        helper.assertTrue(loop.frozen(),
+                "spanning loop must freeze when its middle required chunk B unloads");
+        mgr.forceRescan(List.of());
+        assertSpanningLoopIntact(helper, mgr, loop, portCells, chamberCells, requiredChunks,
+                "after forceRescan with middle chunk B unloaded");
+
+        // Task 6 has no v0.5 component blocks yet, so no partial scanner
+        // descriptor is emitted; inject the partial A+C descriptor directly.
+        SteamLoopTopologyScanner.LoopDescriptor partialAC = new SteamLoopTopologyScanner.LoopDescriptor(
+                "partial-ac",
+                Set.of(portA, portC),
+                Set.of(portA, chamberA, portC, chamberC),
+                SteamLoopRuntime.requiredChunksFor(Set.of(portA, chamberA, portC, chamberC)),
+                null, null, null, 2.0, 1, false, 0.0, 3.0, 2.0);
+        mgr.steamLoops().applyTopology(List.of(partialAC), Set.of("suspended-room-b"));
+        assertSpanningLoopIntact(helper, mgr, loop, portCells, chamberCells, requiredChunks,
+                "after partial A+C descriptor with suspended room B");
+        helper.assertTrue(mgr.steamLoops().loop("partial-ac") == null,
+                "partial A+C descriptor must not create a replacement loop");
+
+        SteamLoopTopologyScanner.LoopDescriptor partialA = new SteamLoopTopologyScanner.LoopDescriptor(
+                "partial-a",
+                Set.of(portA),
+                Set.of(portA, chamberA),
+                SteamLoopRuntime.requiredChunksFor(Set.of(portA, chamberA)),
+                null, null, null, 1.0, 0, true, 0.0, 3.0, 2.0);
+        mgr.steamLoops().applyTopology(List.of(partialA));
+        assertSpanningLoopIntact(helper, mgr, loop, portCells, chamberCells, requiredChunks,
+                "after partial A-only descriptor");
+        helper.assertTrue(mgr.steamLoops().loop("partial-a") == null,
+                "partial A-only descriptor must not create a replacement loop");
+
+        mgr.onChunkLoad(chunkBx, chunkZ);
+        mgr.loadFromSavedData(new SpaceIndustrySavedData());
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = SpaceIndustryMod.MOD_ID, template = "empty_16x10x16")
+    public static void confirmedLoopRemovalAccountsHeatOpenExhaustAndOrphanLiquid(
+            GameTestHelper helper) {
+        BlockPos origin = helper.absolutePos(new BlockPos(0, 0, 0));
+        int baseX = findSafeInteriorBase(origin.getX());
+        int baseZ = findSafeInteriorBase(origin.getZ());
+        helper.assertTrue(baseX > 0 && baseZ > 0, "failed to locate chunk-interior safe base");
+        VoxelPos portVoxel = NeoForgeWorldView.toVoxelPos(
+                helper.absolutePos(new BlockPos(baseX, 3, baseZ)));
+        Set<VoxelPos> portCells = Set.of(portVoxel);
+        Set<VoxelPos> chamberCells = Set.of(portVoxel, portVoxel.offset(1, 0, 0));
+        Set<Long> requiredChunks = SteamLoopRuntime.requiredChunksFor(chamberCells);
+
+        SpaceIndustrySavedData savedData = new SpaceIndustrySavedData();
+        SteamLoopRuntime runtime = new SteamLoopRuntime(
+                helper.getLevel(), SimParams.defaults(), savedData);
+        SpaceIndustrySavedData.PersistedSteamLoop record = new SpaceIndustrySavedData.PersistedSteamLoop(
+                "loop-removal-accounting", 3L, portCells, chamberCells, requiredChunks,
+                5.0, 2.0, 1.0, 0.5, 500.0, 250.0, 4.0, 2.0, 0.25, 9L);
+        SteamLoopRuntime.ActiveLoop loop = runtime.registerLoop(record);
+        helper.assertTrue(!loop.frozen(),
+                "registered removal-accounting loop must be loaded and ready");
+
+        double expectedBreachHeat = 500.0 + 250.0;
+        double expectedOpenExhaustKg = 1.0 + 0.5;
+        double expectedOrphanLiquidKg = 5.0 + 2.0 + 0.25;
+        runtime.applyTopology(List.of(), Set.of());
+        helper.assertTrue(runtime.loops().isEmpty(),
+                "confirmed removal must retire the loop");
+        helper.assertTrue(Double.doubleToLongBits(savedData.totalBreachHeat())
+                        == Double.doubleToLongBits(expectedBreachHeat),
+                "totalBreachHeat must equal loop steam enthalpy, got " + savedData.totalBreachHeat());
+        helper.assertTrue(Double.doubleToLongBits(savedData.totalOpenExhaustKg())
+                        == Double.doubleToLongBits(expectedOpenExhaustKg),
+                "totalOpenExhaustKg must equal loop vented steam mass, got "
+                        + savedData.totalOpenExhaustKg());
+        helper.assertTrue(Double.doubleToLongBits(savedData.totalOrphanLiquidKg())
+                        == Double.doubleToLongBits(expectedOrphanLiquidKg),
+                "totalOrphanLiquidKg must equal loop liquid mass, got "
+                        + savedData.totalOrphanLiquidKg());
+
+        CompoundTag saved = savedData.save(new CompoundTag(), helper.getLevel().registryAccess());
+        SpaceIndustrySavedData reloaded = SpaceIndustrySavedData.load(
+                saved, helper.getLevel().registryAccess());
+        helper.assertTrue(reloaded.totalBreachHeat() == expectedBreachHeat
+                        && reloaded.totalOpenExhaustKg() == expectedOpenExhaustKg
+                        && reloaded.totalOrphanLiquidKg() == expectedOrphanLiquidKg,
+                "removal heat/exhaust/orphan-liquid totals must round-trip in NBT");
+        helper.succeed();
+    }
+
+    private static void assertSpanningLoopIntact(
+            GameTestHelper helper,
+            RoomWorldManager mgr,
+            SteamLoopRuntime.ActiveLoop loop,
+            Set<VoxelPos> portCells,
+            Set<VoxelPos> chamberCells,
+            Set<Long> requiredChunks,
+            String label
+    ) {
+        helper.assertTrue(mgr.steamLoops().loops().size() == 1
+                        && mgr.steamLoops().loop("spanning-loop") == loop,
+                label + ": spanning loop must remain the only loop");
+        helper.assertTrue(loop.frozen() && loop.needsReloadVerification(),
+                label + ": unresolved spanning loop must stay frozen pending reload verification");
+        helper.assertTrue(loop.portCells().equals(portCells)
+                        && loop.chamberCells().equals(chamberCells)
+                        && loop.requiredChunks().equals(requiredChunks),
+                label + ": loop cells and requiredChunks must stay verbatim");
+        assertLoopStateUnchanged(helper, loop.state(),
+                4.0, 1.5, 2.0, 0.75, 400.0, 150.0, 3.0, 2.0, 0.5, 11L, 33L, label);
+        for (Long key : requiredChunks) {
+            helper.assertTrue(mgr.chunkToLoops().getOrDefault(key, Set.of()).contains("spanning-loop"),
+                    label + ": chunkToLoops must keep spanning-loop for all required chunks");
+        }
+        for (VoxelPos port : portCells) {
+            helper.assertTrue("spanning-loop".equals(mgr.portToLoop().get(port)),
+                    label + ": portToLoop must keep spanning-loop port index");
+        }
+    }
+
+    private static int[] findThreeConsecutiveFullChunks(ServerLevel level, int originX, int originZ) {
+        int baseCx = Math.floorDiv(originX, 16);
+        int baseCz = Math.floorDiv(originZ, 16);
+        for (int dz = -2; dz <= 2; dz++) {
+            int cz = baseCz + dz;
+            for (int cx = baseCx - 4; cx <= baseCx + 2; cx++) {
+                if (isChunkFullNow(level, cx, cz)
+                        && isChunkFullNow(level, cx + 1, cz)
+                        && isChunkFullNow(level, cx + 2, cz)) {
+                    return new int[]{cx, cz};
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean isChunkFullNow(ServerLevel level, int chunkX, int chunkZ) {
+        LevelChunk chunk = level.getChunkSource().getChunkNow(chunkX, chunkZ);
+        return chunk != null && chunk.getFullStatus().isOrAfter(FullChunkStatus.FULL);
+    }
+
+    private static VoxelPos cellInChunk(int chunkX, int chunkZ, int localX, int y, int localZ) {
+        return new VoxelPos(chunkX * 16 + localX, y, chunkZ * 16 + localZ);
     }
 
     private static void assertLoopStateUnchanged(

@@ -533,11 +533,57 @@ public final class SteamLoopRuntime {
      * created/removed, port capabilities are invalidated.</p>
      */
     public void applyTopology(List<SteamLoopTopologyScanner.LoopDescriptor> descriptors) {
-        List<SteamLoopTopologyScanner.LoopDescriptor> descList =
+        applyTopology(descriptors, Set.of());
+    }
+
+    /**
+     * Overload receiving the room IDs suspended by the caller's rescan. Any old
+     * loop that is unresolved (unready, required chunk not FULL, or referencing
+     * a suspended room) is pinned verbatim frozen, and every partial descriptor
+     * overlapping its port or chamber cells is excluded.
+     */
+    public void applyTopology(
+            List<SteamLoopTopologyScanner.LoopDescriptor> descriptors,
+            Set<String> suspendedRoomIds
+    ) {
+        Set<String> suspended = (suspendedRoomIds == null) ? Set.of() : Set.copyOf(suspendedRoomIds);
+        List<SteamLoopTopologyScanner.LoopDescriptor> rawDescs =
                 (descriptors == null) ? List.of() : new ArrayList<>(descriptors);
         List<ActiveLoop> oldList = new ArrayList<>(loops.values());
         Map<String, ActiveLoop> next = new LinkedHashMap<>();
         Set<VoxelPos> invalidateCells = new LinkedHashSet<>();
+
+        // H1: pin unresolved old loops verbatim frozen and exclude every
+        // descriptor overlapping their port or chamber cells so a partial scan
+        // cannot edit/split/merge them or create partial replacement loops.
+        Set<Integer> pinnedOld = new LinkedHashSet<>();
+        Set<VoxelPos> pinnedCells = new LinkedHashSet<>();
+        Set<String> pinnedLoopIds = new LinkedHashSet<>();
+        for (int o = 0; o < oldList.size(); o++) {
+            ActiveLoop old = oldList.get(o);
+            if (isUnresolvedLoop(old, suspended)) {
+                pinnedOld.add(o);
+                pinnedCells.addAll(old.portCells);
+                pinnedCells.addAll(old.chamberCells);
+                pinnedLoopIds.add(old.loopId);
+                old.frozen = true;
+                old.needsReloadVerification = true;
+                next.put(old.loopId, old);
+            }
+        }
+
+        List<SteamLoopTopologyScanner.LoopDescriptor> descList = new ArrayList<>(rawDescs.size());
+        List<SteamLoopTopologyScanner.LoopDescriptor> excludedDescs = new ArrayList<>();
+        for (SteamLoopTopologyScanner.LoopDescriptor desc : rawDescs) {
+            if (desc == null) {
+                continue;
+            }
+            if (overlapsPinnedLoop(desc, pinnedLoopIds, pinnedCells)) {
+                excludedDescs.add(desc);
+            } else {
+                descList.add(desc);
+            }
+        }
 
         Map<Integer, Set<Integer>> descToOld = new HashMap<>();
         Map<Integer, Set<Integer>> oldToDesc = new HashMap<>();
@@ -545,8 +591,11 @@ public final class SteamLoopRuntime {
             SteamLoopTopologyScanner.LoopDescriptor desc = descList.get(d);
             Set<Integer> matched = new LinkedHashSet<>();
             for (int o = 0; o < oldList.size(); o++) {
+                if (pinnedOld.contains(o)) {
+                    continue;
+                }
                 ActiveLoop old = oldList.get(o);
-                if (old.loopId.equals(desc.loopId()) || intersects(old.portCells, desc.portCells())) {
+                if (matchesDescriptor(old, desc)) {
                     matched.add(o);
                 }
             }
@@ -557,6 +606,9 @@ public final class SteamLoopRuntime {
         }
 
         boolean[] oldVisited = new boolean[oldList.size()];
+        for (int o : pinnedOld) {
+            oldVisited[o] = true;
+        }
         boolean[] descVisited = new boolean[descList.size()];
 
         for (int o = 0; o < oldList.size(); o++) {
@@ -570,17 +622,18 @@ public final class SteamLoopRuntime {
             List<SteamLoopTopologyScanner.LoopDescriptor> componentDescs = sortedDesc(compDesc, descList);
             if (componentDescs.isEmpty()) {
                 ActiveLoop old = oldList.get(o);
-                if (!isReady(old)) {
+                if (isUnresolvedLoop(old, suspended) || matchesAnyExcluded(old, excludedDescs)) {
                     // Unknown boundary: retain old linkage, freeze only this loop.
                     old.frozen = true;
                     old.needsReloadVerification = true;
                     next.put(old.loopId, old);
                 } else {
-                    // Confirmed removal: settle with zero surviving partitions.
+                    // Confirmed removal: settle with zero surviving partitions and
+                    // account for heat, vented steam and orphaned liquid.
                     SplitResult gone = reconciler.split(old.state, List.of());
-                    if (gone.qBreach() > 0.0) {
-                        savedData.addBreachHeat(gone.qBreach());
-                    }
+                    savedData.addBreachHeat(gone.qBreach());
+                    savedData.addOpenExhaustKg(gone.mOpenExhaust());
+                    savedData.addOrphanLiquidKg(gone.pendingReturnKg());
                     invalidateCells.addAll(old.portCells);
                     LOGGER.info(
                             "Retired steam loop {} on confirmed topology removal (liquid={} kg, vented={} kg)",
@@ -612,6 +665,62 @@ public final class SteamLoopRuntime {
                 level.invalidateCapabilities(pos);
             }
         }
+    }
+
+    private boolean isUnresolvedLoop(ActiveLoop loop, Set<String> suspendedRoomIds) {
+        if (!isReady(loop)) {
+            return true;
+        }
+        for (Long key : loop.requiredChunks) {
+            if (!isChunkFull(chunkX(key), chunkZ(key))) {
+                return true;
+            }
+        }
+        if (!suspendedRoomIds.isEmpty()) {
+            if ((loop.hotRoomId != null && suspendedRoomIds.contains(loop.hotRoomId))
+                    || (loop.coldRoomId != null && suspendedRoomIds.contains(loop.coldRoomId))
+                    || (loop.pistonRoomId != null && suspendedRoomIds.contains(loop.pistonRoomId))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean matchesDescriptor(ActiveLoop old, SteamLoopTopologyScanner.LoopDescriptor desc) {
+        return old.loopId.equals(desc.loopId()) || intersects(old.portCells, desc.portCells());
+    }
+
+    private static boolean matchesAnyExcluded(
+            ActiveLoop old,
+            List<SteamLoopTopologyScanner.LoopDescriptor> excludedDescs
+    ) {
+        for (SteamLoopTopologyScanner.LoopDescriptor desc : excludedDescs) {
+            if (matchesDescriptor(old, desc)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean overlapsPinnedLoop(
+            SteamLoopTopologyScanner.LoopDescriptor desc,
+            Set<String> pinnedLoopIds,
+            Set<VoxelPos> pinnedCells
+    ) {
+        if (pinnedLoopIds.contains(desc.loopId())) {
+            return true;
+        }
+        for (VoxelPos cell : desc.portCells()) {
+            if (pinnedCells.contains(cell)) {
+                return true;
+            }
+        }
+        for (VoxelPos cell : desc.chamberCells()) {
+            if (pinnedCells.contains(cell)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void reconcileComponent(

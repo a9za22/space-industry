@@ -549,7 +549,13 @@ public final class RoomWorldManager {
         }
         List<SteamLoopTopologyScanner.LoopDescriptor> descriptors =
                 topologyScanner.scan(params, network, scannedRoomIds, roomLinks);
-        steamLoops.applyTopology(descriptors);
+        Set<String> suspendedRoomIds = new LinkedHashSet<>();
+        for (RuntimeRoom rr : suspended) {
+            if (rr.roomId != null) {
+                suspendedRoomIds.add(rr.roomId);
+            }
+        }
+        steamLoops.applyTopology(descriptors, suspendedRoomIds);
 
         observedFlows.clear();
         persistToSavedData();
