@@ -1,0 +1,1 @@
+1f75721a106c076f9c447c3a1b03fa58d8f8854dfd5c7dd2434970bad1ff9fca  spaceindustry-0.5.0-alpha.1.jar

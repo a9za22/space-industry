@@ -4,23 +4,19 @@ Minecraft 1.21.1 · NeoForge · Java 21 独立工业模组。
 
 让建筑成为机器，让玩家亲手找出工厂失衡的原因。
 
-炉芯把热量送进冶炼房，隔墙格栅再把余热送给温室。房间大小、围护材料和天窗位置决定热量去哪、能留多久，以及两间房能否同时工作。即使设备完全一样，改一段屋顶或改变两间房的连接也会改变生产表现。
+炉排加热西室，热工床冶炼原铁，蒸发壁和冷凝管排给 Create 活塞供汽。隔墙风门与冷凝余热给东室温室供暖。改一段屋顶、调一次风门或暂停原矿补给，都能改变双房的温度、压力和产量。
 
-## 当前开发与历史试玩
+## 试玩《初燃·蒸汽双房》 · 0.5.0-alpha.1
 
-`feat/v0.5-create-steam` 使用 Minecraft 1.21.1、NeoForge 21.1.268 和 Create 6.0.10。见 [v0.5 设计](docs/superpowers/specs/2026-12-22-space-industry-v0.5-create-steam-design.md)、[实施计划](docs/superpowers/plans/2026-12-22-space-industry-v0.5-tdd-plan.md) 及 [项目目录](docs/PROJECT_FILES.md)。
+新建 Minecraft 1.21.1、NeoForge 21.1.268、Create 6.0.10 的 Java 21 测试实例。进入允许命令的超平坦新世界，在空地执行 `/firstfire build`，随后执行 `/firstfire start`。示范的西室矿石带、东室机械轴承收割与黄铜漏斗过滤烘干回炉链会自动运行；`/firstfire cut`、`seal`、`unseal`、`stop` 用于观察室温、风门热流、背压与蒸汽动力变化。试玩顺序、依赖和操作边界见 [安装与试玩](release/v0.5.0-alpha.1/INSTALL.md)，版本证据见 [验证报告](release/v0.5.0-alpha.1/VERIFICATION.md)。
+
+`spaceindustry-common.toml` 提供两个默认关闭的 Create 兼容开关：`disableVanillaBlazeBoilers` 让烈焰人燃烧室退出锅炉供热，`replaceBlazeBurnerForBasin` 让搅拌盆忽略烈焰人燃烧室并改由导热板供热（85°C 起支持加热配方，150°C 起支持超热配方）。
+
+开发文档见 [v0.5 设计](docs/superpowers/specs/2026-12-22-space-industry-v0.5-create-steam-design.md)、[实施计划](docs/superpowers/plans/2026-12-22-space-industry-v0.5-tdd-plan.md) 及 [项目目录](docs/PROJECT_FILES.md)。
 
 ### 历史试玩《第一炉》 · 0.4.0-alpha.3
 
-将 `spaceindustry-neoforge/build/libs/spaceindustry-0.4.0-alpha.3.jar` 放进 Minecraft 1.21.1、NeoForge 21.1.268 测试实例的 `mods` 目录。只保留一个版本。可在允许命令的超平坦新世界找空地，执行 `/firstfire build`，到东侧西门外的北桶取物资。
-
-[开局与补给命令](docs/第一炉.md) · [设备图鉴](docs/machines-v04.png) · [服务端实测](docs/阶段2实测.md)
-
-第一轮先用分析仪观察两间房，调格栅并试一次建筑改造。小麦压块回炉可以在两间房稳定后再接。
-
-![初燃设备运行和停机对照](docs/machines-v04.png)
-
-图鉴由 [MachineArt.java](tools/MachineArt.java) 和方块模型共用几何数据生成。需重新生成资源时，在仓库根目录用 JDK 21 运行 `java tools/MachineArt.java`。该操作会重写四台设备、压块的模型贴图与图鉴。
+原版《第一炉》保留在标签 `v0.4.0-alpha.3`。旧版材料见 [开局与补给命令](docs/第一炉.md)、[设备图鉴](docs/machines-v04.png) 和 [服务端实测](docs/阶段2实测.md)。
 
 ## 模块结构
 
@@ -46,4 +42,7 @@ $env:Path = "$env:JAVA_HOME_21\bin;$env:Path"
 
 # NeoForge GameTest（独立运行目录）与模组打包
 .\gradlew.bat :spaceindustry-neoforge:runGameTestServer :spaceindustry-neoforge:build
+
+# 独立客户端测试目录，游戏存档位于模块 build/runs/demo-client
+.\gradlew.bat -PisolatedDemoClient :spaceindustry-neoforge:runClient
 ```

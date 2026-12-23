@@ -39,3 +39,6 @@ Thumbs.db
 
 # Superpowers SDD scratch
 .superpowers/
+
+# Local verification evidence beside the distributable and tracked guides
+/release/v0.5.0-alpha.1/evidence/

@@ -26,8 +26,10 @@ import java.util.List;
  */
 public class SteamPistonBlockEntity extends GeneratingKineticBlockEntity
         implements IHaveGoggleInformation, ComponentLifecycle.Teardownable {
+    private static final int SPEED_UPDATE_TICKS = 12;
     private float lastAppliedSpeed = Float.NaN;
     private float lastAppliedCapacity = Float.NaN;
+    private long lastSpeedUpdateTick;
     private boolean tornDown;
 
     public SteamPistonBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
@@ -104,8 +106,9 @@ public class SteamPistonBlockEntity extends GeneratingKineticBlockEntity
             lastCapacityProvided = 0.0f;
             return 0.0f;
         }
-        float cap = SteamKineticAdapter.baseCapacity(
-                loop.regime(), loop.lastSuOutput(), loop.lastRpmTarget(), true);
+        float targetSpeed = getGeneratedSpeed();
+        float speed = targetSpeed > 0.0f && lastAppliedSpeed > 0.0f ? lastAppliedSpeed : targetSpeed;
+        float cap = SteamKineticAdapter.baseCapacity(loop.regime(), loop.lastSuOutput(), speed, true);
         lastCapacityProvided = cap;
         return cap;
     }
@@ -114,7 +117,24 @@ public class SteamPistonBlockEntity extends GeneratingKineticBlockEntity
     public void tick() {
         super.tick();
         if (level != null && !level.isClientSide) {
-            refreshKinetics();
+            float target = getGeneratedSpeed();
+            long now = level.getGameTime();
+            if (target > 0.0f && lastAppliedSpeed > 0.0f && target != lastAppliedSpeed
+                    && now - lastSpeedUpdateTick < SPEED_UPDATE_TICKS && hasNetwork()) {
+                // Reattaching every thermal step trips Create's flicker guard on connected shafts.
+                // Keep the currently applied RPM until the next update, while recomputing SU.
+                float capacity = calculateAddedStressCapacity();
+                if (Float.compare(capacity, lastAppliedCapacity) != 0) {
+                    lastAppliedCapacity = capacity;
+                    notifyStressCapacityChange(capacity);
+                    sendData();
+                }
+            } else {
+                if (Float.compare(target, lastAppliedSpeed) != 0) {
+                    lastSpeedUpdateTick = now;
+                }
+                refreshKinetics();
+            }
         }
     }
 
@@ -138,15 +158,15 @@ public class SteamPistonBlockEntity extends GeneratingKineticBlockEntity
             return;
         }
         float desiredSpeed = getGeneratedSpeed();
-        float desiredCapacity = calculateAddedStressCapacity();
         boolean speedChanged = Float.compare(desiredSpeed, lastAppliedSpeed) != 0;
+        lastAppliedSpeed = desiredSpeed;
+        float desiredCapacity = calculateAddedStressCapacity();
         boolean capacityChanged = Float.compare(desiredCapacity, lastAppliedCapacity) != 0;
         if (!speedChanged && !capacityChanged) {
             if (desiredSpeed <= 0.0f || hasNetwork()) {
                 return;
             }
         }
-        lastAppliedSpeed = desiredSpeed;
         lastAppliedCapacity = desiredCapacity;
         updateGeneratedRotation();
     }

@@ -4,7 +4,7 @@
 
 **Goal:** Transform《空间工业：初燃》from v0.4's 4 black-box 1×1 machines into a Create 6.0.10 native architectural thermodynamics and Rankine steam expansion with 9 single-responsibility thermal components, coupled backward-Euler dual-conservation physics, external Create fluid-pipe return, dynamic SU/RPM piston kinetics, in-world visual/audio feedback, vanilla farmland skylight greenhouses, Encased Fan hot air, and optional Blaze Boiler replacement plus survival-temperature soft compatibility.
 
-**Architecture:** Keep `spaceindustry-core` zero-Minecraft pure Java 21, adding `com.spaceindustry.core.steam` to solve active thermal-steam connected components via atomic backward-Euler transactions (`maxIter = 8`, `maxSubsplits = 4`, failure zero-commit) alongside the existing 33-test thermal baseline. Build `spaceindustry-neoforge` on Create `6.0.10` + Flywheel `1.0.6` with dedicated `src/gametest` isolation, `schemaVersion = 2` new-world-only persistence with `generation`-guarded single-owner inventories, bandwidth-capped `CustomPacketPayload` client visuals, client-isolated Flywheel renderers, and a single narrow `BoilerData.updateTemperature` Mixin.
+**Architecture:** Keep `spaceindustry-core` zero-Minecraft pure Java 21, adding `com.spaceindustry.core.steam` to solve active thermal-steam connected components via atomic backward-Euler transactions (`maxIter = 8`, `maxSubsplits = 4`, failure zero-commit) alongside the existing 33-test thermal baseline. Build `spaceindustry-neoforge` on Create `6.0.10` + Flywheel `1.0.6` with dedicated `src/gametest` isolation, `schemaVersion = 2` new-world-only persistence with `generation`-guarded single-owner inventories, bandwidth-capped `CustomPacketPayload` client visuals, client-isolated Flywheel renderers, and separate narrow hooks for the Create boiler and Basin heat queries.
 
 **Tech Stack:** Java 21 (Zulu `21.0.13.1`), Gradle `9.2.1`, JUnit `5.14.5`, Minecraft `1.21.1`, NeoForge `21.1.268`, ModDevGradle `2.0.151`, Create `6.0.10`, Flywheel `1.0.6`, Ponder & Registrate (exact matching versions pinned in Gate 0), Mixin.
 
@@ -19,7 +19,7 @@
 - Dual conservation enforced per loop AND plant-wide: heat residual `/ dt < 0.01 U/s` and mass residual `< 0.01 kg`.
 - External Create fluid pipe return ONLY (`evaporator_casing` fill-only → `M_water`; `condenser_bank` drain-only ← `M_cond`); zero hidden internal auto-return; `SteamLoopState` is the sole owner of `M_water / M_cond / M_high / M_low / U_high / U_low`.
 - Create `KineticBlockEntity` (`steam_piston`) MUST report `baseCap = (RPM > 0) ? (SU_output / abs(RPM)) : 0` to counter Create's `KineticNetwork.getActualCapacity` multiplication by `|RPM|`.
-- Sole allowed Mixin: one narrow Mixin in `compat/create/mixin/BoilerDataMixin.java` wrapping `BoilerHeater.findHeat` inside `BoilerData.updateTemperature`, returning `BoilerHeater.NO_HEAT` (`-1`, never `0`) only when `disableVanillaBlazeBoilers == true` and block strictly matches Create's Blaze Burner.
+- Two scoped compatibility hooks under `compat/create/mixin`. `BoilerDataMixin` wraps `BoilerHeater.findHeat` inside `BoilerData.updateTemperature` for the exact Blaze Burner when `disableVanillaBlazeBoilers` is enabled. `BasinBlockEntityMixin` wraps the placed Basin's heat lookup for the separate `replaceBlazeBurnerForBasin` toggle.
 - NEVER add closeable `thermal_louver` ID directly to `#create:fan_transparent`.
 - No fragile screen-space post-processing shaders (all visuals must be readable under vanilla rendering and Iris/SolisShader).
 - New-world-only policy for `v0.5`: `SpaceIndustrySavedData` uses `schemaVersion = 2`; loading legacy `v0.4` saves without `schemaVersion = 2` logs a clear warning and safely discards obsolete `SavedData` without retaining legacy migration BlockEntities.
@@ -688,18 +688,21 @@ git commit -m 'feat(neoforge): drive vanilla farmland skylight greenhouses via C
 **Files:**
 - Create: `spaceindustry-neoforge/src/main/java/com/spaceindustry/neoforge/config/SpaceIndustryConfig.java`
 - Create: `spaceindustry-neoforge/src/main/java/com/spaceindustry/neoforge/compat/create/mixin/BoilerDataMixin.java`
+- Create: `spaceindustry-neoforge/src/main/java/com/spaceindustry/neoforge/compat/create/mixin/BasinBlockEntityMixin.java`
 - Modify: `spaceindustry-neoforge/src/main/resources/spaceindustry.mixins.json`
 - Create: `spaceindustry-neoforge/src/main/java/com/spaceindustry/neoforge/compat/temperature/TemperatureCompatBootstrap.java`
 - Create: `spaceindustry-neoforge/src/main/java/com/spaceindustry/neoforge/compat/temperature/ColdSweatBridge.java`
 - Create: `spaceindustry-neoforge/src/main/java/com/spaceindustry/neoforge/compat/temperature/ToughAsNailsBridge.java`
 - Modify: `spaceindustry-neoforge/src/main/java/com/spaceindustry/neoforge/SpaceIndustryMod.java`
 - Test: `spaceindustry-neoforge/src/gametest/java/com/spaceindustry/neoforge/gametest/BlazeBoilerAndCompatGameTests.java`
+- Test: `spaceindustry-neoforge/src/gametest/java/com/spaceindustry/neoforge/gametest/BasinHeatGameTests.java`
 
 **Interfaces:**
 - Consumes: `net.neoforged.neoforge.common.ModConfigSpec`, Create `BoilerData.updateTemperature`, `BoilerHeater.findHeat`, `BoilerHeater.NO_HEAT` (`-1`), `ModList.get().isLoaded(...)`
 - Produces:
   - `SpaceIndustryConfig` (`spaceindustry-common.toml`) with `disableVanillaBlazeBoilers = false` and `replaceBlazeBurnerForBasin = false`
-  - `BoilerDataMixin` (sole Mixin in mod) wrapping `BoilerHeater.findHeat` inside `BoilerData.updateTemperature`: returns `BoilerHeater.NO_HEAT` (`-1`) iff `disableVanillaBlazeBoilers == true` AND block strictly matches Create's Blaze Burner (leaving Basin, Blaze Burner entity, and 3rd-party heaters untouched)
+  - `BoilerDataMixin` wraps `BoilerHeater.findHeat` inside `BoilerData.updateTemperature` and returns `BoilerHeater.NO_HEAT` (`-1`) when `disableVanillaBlazeBoilers == true` and the block is exactly Create's Blaze Burner.
+  - `BasinBlockEntityMixin` wraps the private placed-Basin heat lookup. With `replaceBlazeBurnerForBasin` enabled, a Conductive Plate supplies heated recipes at 85°C and superheated recipes at 150°C. The Basin ignores the exact Create Blaze Burner in this mode.
   - `TemperatureCompatBootstrap` conditionally initializing `ColdSweatBridge` (`cold_sweat`) and `ToughAsNailsBridge` (`toughasnails`) via isolated classloading with zero errors when absent
 
 - [ ] **Step 1: Write failing GameTest `BlazeBoilerAndCompatGameTests.java`**
@@ -737,6 +740,7 @@ git commit -m 'feat(compat): add narrow BoilerData Blaze Boiler Mixin and temper
 **Files:**
 - Modify: `spaceindustry-neoforge/src/main/java/com/spaceindustry/neoforge/demo/FirstFireLayout.java`
 - Modify: `spaceindustry-neoforge/src/main/java/com/spaceindustry/neoforge/demo/FirstFire.java`
+- Create: `spaceindustry-neoforge/src/main/java/com/spaceindustry/neoforge/demo/FirstFireLogistics.java`
 - Create: `spaceindustry-neoforge/src/gametest/java/com/spaceindustry/neoforge/gametest/T18FullEcosystemDemoGameTests.java`
 - Modify: `README.md` (concise v0.5 demo command & Create `6.0.10` dependency note)
 

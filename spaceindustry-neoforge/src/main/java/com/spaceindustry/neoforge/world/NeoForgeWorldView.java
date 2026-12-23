@@ -1,6 +1,12 @@
 package com.spaceindustry.neoforge.world;
 
 import com.simibubi.create.content.kinetics.simpleRelays.ShaftBlock;
+import com.simibubi.create.content.kinetics.belt.BeltBlock;
+import com.simibubi.create.content.kinetics.motor.CreativeMotorBlock;
+import com.simibubi.create.content.contraptions.bearing.MechanicalBearingBlock;
+import com.simibubi.create.content.contraptions.actors.harvester.HarvesterBlock;
+import com.simibubi.create.content.contraptions.actors.psi.PortableStorageInterfaceBlock;
+import com.simibubi.create.content.logistics.funnel.FunnelBlock;
 import com.spaceindustry.core.config.MaterialTier;
 import com.spaceindustry.core.world.CellKind;
 import com.spaceindustry.core.world.DeviceRole;
@@ -95,7 +101,10 @@ public final class NeoForgeWorldView implements WorldView {
         if (block instanceof CropBlock || block instanceof BasePressurePlateBlock) {
             return CellKind.INTERIOR_AIR;
         }
-        if (block instanceof FarmBlock || block instanceof ShaftBlock) {
+        if (block instanceof FarmBlock || block instanceof ShaftBlock || block instanceof BeltBlock
+                || block instanceof CreativeMotorBlock
+                || block instanceof MechanicalBearingBlock || block instanceof HarvesterBlock
+                || block instanceof PortableStorageInterfaceBlock || block instanceof FunnelBlock) {
             return CellKind.INTERIOR_DEVICE_OR_STORAGE;
         }
         if (block instanceof ThermalHearthBedBlock) {

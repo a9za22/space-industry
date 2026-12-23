@@ -50,13 +50,15 @@ public class PressureReliefValveBlockEntity extends BlockEntity
     }
 
     public double adjustSetpoint(boolean decrease) {
-        double max = SimParams.defaults().steamParams().pMaxKpa();
-        double next = setpointKpa + (decrease ? -SETPOINT_STEP_KPA : SETPOINT_STEP_KPA);
-        setpointKpa = Math.max(MIN_SETPOINT_KPA, Math.min(max, next));
+        setSetpointKpa(setpointKpa + (decrease ? -SETPOINT_STEP_KPA : SETPOINT_STEP_KPA));
+        return setpointKpa;
+    }
+
+    public void setSetpointKpa(double next) {
+        setpointKpa = sanitizeSetpointKpa(next);
         syncSetpoint();
         setChanged();
         syncToClients();
-        return setpointKpa;
     }
 
     private void syncToClients() {

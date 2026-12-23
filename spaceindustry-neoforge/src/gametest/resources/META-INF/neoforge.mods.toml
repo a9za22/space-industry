@@ -1,10 +1,10 @@
 modLoader="javafml"
-loaderVersion="[1,)"
+loaderVersion="${loader_version_range}"
 license="All Rights Reserved"
 
 [[mods]]
 modId="spaceindustry_gametest"
-version="0.5.0-alpha.1"
+version="${mod_version}"
 displayName="Space Industry: First Fire GameTests"
 authors="a9za22"
 description='''GameTest-only companion mod for Space Industry. Never bundled in the release JAR.'''
@@ -12,21 +12,21 @@ description='''GameTest-only companion mod for Space Industry. Never bundled in 
 [[dependencies.spaceindustry_gametest]]
     modId="neoforge"
     type="required"
-    versionRange="[21.1.268,)"
+    versionRange="[${neo_version},)"
     ordering="NONE"
     side="BOTH"
 
 [[dependencies.spaceindustry_gametest]]
     modId="minecraft"
     type="required"
-    versionRange="[1.21.1]"
+    versionRange="${minecraft_version_range}"
     ordering="NONE"
     side="BOTH"
 
 [[dependencies.spaceindustry_gametest]]
     modId="spaceindustry"
     type="required"
-    versionRange="[0.5.0-alpha.1,)"
+    versionRange="[${mod_version},)"
     ordering="AFTER"
     side="BOTH"
 

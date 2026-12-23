@@ -1,6 +1,6 @@
 # 《空间工业：初燃》项目文件清单
 
-更新日期：2026-12-23　｜　当前开发：`0.5.0-alpha.1`（Minecraft `1.21.1` · NeoForge `21.1.268` · Java `21` · Create `6.0.10`）
+更新日期：2026-12-24　｜　当前开发：`0.5.0-alpha.1`（Minecraft `1.21.1` · NeoForge `21.1.268` · Java `21` · Create `6.0.10`）
 
 ## v0.5 开发目录
 
@@ -9,6 +9,12 @@
 - [v0.5 设计](superpowers/specs/2026-12-22-space-industry-v0.5-create-steam-design.md) 与 [实施计划](superpowers/plans/2026-12-22-space-industry-v0.5-tdd-plan.md) 分别位于 `docs/superpowers/specs/` 和 `docs/superpowers/plans/`。
 - GameTest 在 `spaceindustry-neoforge/build/runs/gametest/` 运行。测试存档、配置与日志由 `build/` 忽略规则覆盖。
 - `tools/` 放生成工具，`仿真/` 放离线预演，`release/` 放分版本试玩材料。
+- [v0.5 试玩说明](../release/v0.5.0-alpha.1/INSTALL.md) 与 [验证报告](../release/v0.5.0-alpha.1/VERIFICATION.md) 位于 `release/v0.5.0-alpha.1/`。本地 JAR、日志、截图和临时测试世界由 Git 忽略。
+- `-PisolatedDemoClient` 将开发客户端存档和设置重定向到 `spaceindustry-neoforge/build/runs/demo-client/`。
+- `-PisolatedDemoJar` 从 `spaceindustry-neoforge/build/runs/demo-jar-client/mods/` 加载待验 JAR。`tools/Verify-Demo.ps1` 执行整套构建、回归与 JAR 内容检查。
+- Create 兼容窄 Mixin：`spaceindustry-neoforge/src/main/java/com/spaceindustry/neoforge/compat/create/mixin/BoilerDataMixin.java`（烈焰人锅炉开关）与 `BasinBlockEntityMixin.java`（搅拌盆加热源开关，导热板 85/150°C 档位）。
+- 《初燃·蒸汽双房》示范与自动物流：`demo/FirstFire.java`、`demo/FirstFireLayout.java`、`demo/FirstFireLogistics.java`（矿石带进热工床与烘干床出料至相邻回料漏斗的端点桥接；其余由传送带、可携储存接口、黄铜漏斗过滤与漏斗链完成）。
+- 新增自动化覆盖：`src/gametest/java/com/spaceindustry/neoforge/gametest/BasinHeatGameTests.java` 与 `T18FullEcosystemDemoGameTests.java`（真实机械轴承收割、PSI 连接、黄铜漏斗过滤、烘干、漏斗回炉、压块燃烧与 cut/seal 对照）。
 
 ---
 
@@ -41,8 +47,8 @@
 - [gradlew](../gradlew)、[gradlew.bat](../gradlew.bat)、[gradle/wrapper/gradle-wrapper.properties](../gradle/wrapper/gradle-wrapper.properties) — Gradle `9.2.1` Wrapper
 
 ### 核心与适配模块
-- [spaceindustry-core/build.gradle](../spaceindustry-core/build.gradle) — 纯 Java 21 仿真与空间核模块（零 MC/NeoForge 依赖，含 10 组 / 33 项 JUnit 5 单测）
-- [spaceindustry-neoforge/build.gradle](../spaceindustry-neoforge/build.gradle) — MC `1.21.1` / NeoForge `21.1.268` 适配层构建脚本（方块/方块实体、分析仪、事件、`SavedData`、`demo/` 试玩命令与 29 项 GameTest、模型/贴图/语言/战利品表）
+- [spaceindustry-core/build.gradle](../spaceindustry-core/build.gradle) — 纯 Java 21 仿真与空间核模块，JUnit 运行结果在模块 `build/test-results/test/`。
+- [spaceindustry-neoforge/build.gradle](../spaceindustry-neoforge/build.gradle) — NeoForge 适配层，包含构件、事件、持久化、客户端表现与 `demo/` 试玩命令。测试源集独立于主 JAR。
 - [spaceindustry-neoforge/src/main/templates/META-INF/neoforge.mods.toml](../spaceindustry-neoforge/src/main/templates/META-INF/neoforge.mods.toml) — 模组元数据模板
 - [spaceindustry-neoforge/src/main/java/com/spaceindustry/neoforge/SpaceIndustryMod.java](../spaceindustry-neoforge/src/main/java/com/spaceindustry/neoforge/SpaceIndustryMod.java) — 模组主入口
 
@@ -76,6 +82,6 @@
 
 ## 五、构建输出与运行临时目录（Git 已忽略）
 
-- `spaceindustry-neoforge/build/libs/` — 原始模组构建输出（当前并存 `spaceindustry-0.4.0-alpha.1.jar` 旧包与 `spaceindustry-0.4.0-alpha.2.jar` 当前包）
-- `spaceindustry-core/build/libs/` — 核心模块 JAR（`spaceindustry-core-0.4.0-alpha.1.jar`、`spaceindustry-core-0.4.0-alpha.2.jar`）
-- `.gradle/`、`build/`、`spaceindustry-neoforge/run/` — Gradle 缓存、构建中间产物与 GameTest 运行时存档/日志
+- `spaceindustry-neoforge/build/libs/` 与 `spaceindustry-core/build/libs/` — 模块构建输出。
+- `.gradle/`、`build/`、`spaceindustry-neoforge/run/` — Gradle 缓存、编译输出与既有开发运行目录。
+- `.superpowers/` — 本机调度简报和审查草稿。

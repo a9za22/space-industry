@@ -266,7 +266,8 @@ v0.5 明确转型为 **Create 6.0（机械动力）的深度热力蒸汽与建�
 - 配套 `replaceBlazeBurnerForBasin` 独立开关（默认 `false`），允许整合包按需决定搅拌盆是否仍接受烈焰人燃烧室或改由导热板供热。
 
 #### 8.1.1 Create 6.0.10 / NeoForge 1.21.1 源码核实后的集成策略
-- **`disableVanillaBlazeBoilers`（唯一必要窄 Mixin）**：因 Create `SimpleRegistry` 直接注册的 `BoilerHeater` 优先且禁止重复覆盖，采用**单个最小化 Mixin**（收口在 `compat/create/mixin`）仅包装 `BoilerData.updateTemperature` 内的 `BoilerHeater.findHeat` 调用：当开关为 `true` 且方块精确匹配 Create 原版烈焰人燃烧室时返回 `BoilerHeater.NO_HEAT`（`-1`，不可用代表被动热的 `0`）。默认 `false`，不改搅拌盆、燃烧器本体或第三方热源。
+- **`disableVanillaBlazeBoilers`** 由 `BoilerDataMixin` 收口。Create `SimpleRegistry` 的 `BoilerHeater` 不支持覆盖，因此只包装 `BoilerData.updateTemperature` 内的 `BoilerHeater.findHeat`。开关启用且方块精确匹配 Create 原版烈焰人燃烧室时返回 `BoilerHeater.NO_HEAT`（`-1`）。
+- **`replaceBlazeBurnerForBasin`** 由独立的 `BasinBlockEntityMixin` 收口，Create 6.0.10 的盆底热源查询没有注册接口。开启后搅拌盆忽略 Create 原版烈焰人燃烧室。导热板在 85°C 起支持加热配方，150°C 起支持超热配方，取同步后的温度档。其他热源走 Create 原判定。
 - **鼓风机温控热风（双层实现）**：固定温度档分类复用 Create `FAN_PROCESSING_TYPE` 与 `isValidAt`；因回调仅提供物品栈与世界，连续按上游室温调速并统一扣热需在 `AirCurrent` 适配层同时补齐落地物与传送带两条路径的风源、方向、端口与 `generation` 上下文。**严禁**把可关闭 `thermal_louver` 整个方块 ID 加入 `#create:fan_transparent`。
 - **原版耕地天窗温室（`CropGrowEvent.Pre` + `Post`）**：优先挂接 `CropGrowEvent.Pre`（`>43°C` 热害或未见天返回 `DO_NOT_GROW`，需将已知原版概率 `p0 < 1` 加速至目标 `p` 时按额外放行概率 `(p - p0) / (1 - p0)` 返回 `GROW`，其余 `DEFAULT`）并以 `Post` 观测，不修改 `FarmlandBlock`；骨粉、非标准作物与收割重种暂不强管。清理 `NeoForgeWorldView` 与 `RoomScanner` 中的旧 `CROP_BED` 识别，避免作物 `AGE` 变化触发整房重扫。
 

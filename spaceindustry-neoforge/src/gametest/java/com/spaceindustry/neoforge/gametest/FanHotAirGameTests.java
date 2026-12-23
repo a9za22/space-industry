@@ -1200,7 +1200,7 @@ public final class FanHotAirGameTests {
     // Live server-tick path: LevelTickEvent.Pre listener registration
     // ------------------------------------------------------------------
 
-    @GameTest(templateNamespace = SpaceIndustryMod.MOD_ID, template = TEMPLATE, timeoutTicks = 300)
+    @GameTest(batch = "fan_live", templateNamespace = SpaceIndustryMod.MOD_ID, template = TEMPLATE, timeoutTicks = 300)
     public static void liveServerTicksDriveHotAirDryingThroughRegisteredListener(GameTestHelper h) {
         ServerLevel level = h.getLevel();
         buildHotRoom(h);

@@ -3,7 +3,7 @@
   "minVersion": "0.8",
   "package": "com.spaceindustry.neoforge.compat.create.mixin",
   "compatibilityLevel": "JAVA_21",
-  "mixins": ["BoilerDataMixin"],
+  "mixins": ["BoilerDataMixin", "BasinBlockEntityMixin"],
   "client": [],
   "injectors": {
     "defaultRequire": 1
