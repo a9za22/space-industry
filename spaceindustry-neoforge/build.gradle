@@ -71,6 +71,7 @@ neoForge {
 
         gameTestServer {
             type = 'gameTestServer'
+            gameDirectory.set(layout.buildDirectory.dir('runs/gametest'))
             loadedMods.set([
                     neoForge.mods.getByName(mainModId),
                     neoForge.mods.getByName('spaceindustry_gametest')

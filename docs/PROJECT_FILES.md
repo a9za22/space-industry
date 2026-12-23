@@ -1,10 +1,18 @@
 # 《空间工业：初燃》项目文件清单
 
-更新日期：2026-12-22　｜　当前交付版本：`0.4.0-alpha.2`（Minecraft `1.21.1` · NeoForge `21.1.268` · Java `21`）
+更新日期：2026-12-23　｜　当前开发：`0.5.0-alpha.1`（Minecraft `1.21.1` · NeoForge `21.1.268` · Java `21` · Create `6.0.10`）
+
+## v0.5 开发目录
+
+- `spaceindustry-core/src/main` 与 `src/test` 放纯 Java 物理、空间扫描及单测。
+- `spaceindustry-neoforge/src/main` 放 Minecraft 适配、运行资源和元数据。`src/gametest` 放独立测试模组与结构模板。
+- [v0.5 设计](superpowers/specs/2026-12-22-space-industry-v0.5-create-steam-design.md) 与 [实施计划](superpowers/plans/2026-12-22-space-industry-v0.5-tdd-plan.md) 分别位于 `docs/superpowers/specs/` 和 `docs/superpowers/plans/`。
+- GameTest 在 `spaceindustry-neoforge/build/runs/gametest/` 运行。测试存档、配置与日志由 `build/` 忽略规则覆盖。
+- `tools/` 放生成工具，`仿真/` 放离线预演，`release/` 放分版本试玩材料。
 
 ---
 
-## 一、成品交付目录（对外试玩 / 安装唯一入口）
+## 一、v0.4 历史交付
 
 路径：`release/v0.4.0-alpha.2/`
 

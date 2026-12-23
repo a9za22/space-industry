@@ -57,7 +57,7 @@ import java.util.WeakHashMap;
  * is ever performed.</p>
  *
  * <p><strong>Stream validity per tick:</strong> a fan stream is a hot-air stream
- * only when RPM &gt; 0 (positive speed), {@code airCurrent.pushing == true},
+ * only when the fan is moving and {@code airCurrent.pushing == true},
  * {@code airCurrent.direction == facing}, the port is open/passable and lies
  * inside {@code airCurrent.maxDistance}, the upstream room is CLOSED and not
  * frozen, and its temperature matches a hot-air band. Reversed RPM
@@ -264,6 +264,17 @@ public final class ThermalAirCurrentAdapter {
         applyControl(level, state, candidates, liveByFan, generation);
     }
 
+    public static void invalidateCandidates(ServerLevel level) {
+        AdapterState state = STATES.get(level);
+        if (state != null) {
+            state.cachedCandidatesGeneration = Long.MIN_VALUE;
+        }
+    }
+
+    public static void evictLevel(ServerLevel level) {
+        STATES.remove(level);
+    }
+
     /**
      * Called whenever a louver's {@code OPENING} changes across the
      * {@code 0 <-> >0} boundary (manual interaction or driver update). Finds
@@ -380,12 +391,26 @@ public final class ThermalAirCurrentAdapter {
                     } else if (state.getBlock() instanceof ConductivePlateBlock) {
                         platePorts.add(neighbour);
                     }
+                    // A flush full-block fan can occupy the cell next to a louver.
+                    Direction axis = Direction.fromDelta(dir.dx(), dir.dy(), dir.dz());
+                    for (int distance = 2; distance <= 3; distance++) {
+                        BlockPos probe = neighbourPos.relative(axis, distance - 1);
+                        if (!level.isLoaded(probe)) {
+                            break;
+                        }
+                        BlockState probeState = level.getBlockState(probe);
+                        if (probeState.getBlock() instanceof ThermalLouverBlock
+                                && probeState.getValue(ThermalLouverBlock.FACING).getAxis()
+                                == axis.getAxis()) {
+                            louverPorts.add(NeoForgeWorldView.toVoxelPos(probe));
+                        }
+                    }
                 }
             }
             List<VoxelPos> louverList = new ArrayList<>(louverPorts);
             louverList.sort(VoxelPos::compareTo);
             for (VoxelPos portVoxel : louverList) {
-                addLouverCandidates(level, manager, room, portVoxel, maxRange, found);
+                addLouverCandidates(level, room, portVoxel, maxRange, found);
             }
             List<VoxelPos> plateList = new ArrayList<>(platePorts);
             plateList.sort(VoxelPos::compareTo);
@@ -398,7 +423,6 @@ public final class ThermalAirCurrentAdapter {
 
     private static void addLouverCandidates(
             ServerLevel level,
-            RoomWorldManager manager,
             RoomWorldManager.RuntimeRoom room,
             VoxelPos portVoxel,
             int maxRange,
@@ -410,11 +434,6 @@ public final class ThermalAirCurrentAdapter {
         }
         Direction facing = state.getValue(ThermalLouverBlock.FACING);
         for (Direction flowDir : new Direction[]{facing, facing.getOpposite()}) {
-            BlockPos upstreamCell = louverPos.relative(flowDir.getOpposite());
-            RoomWorldManager.RuntimeRoom upstream = manager.roomAt(upstreamCell);
-            if (upstream == null || !room.roomId.equals(upstream.roomId)) {
-                continue;
-            }
             for (int k = 1; k <= maxRange; k++) {
                 BlockPos fanPos = louverPos.relative(flowDir.getOpposite(), k);
                 if (!level.isLoaded(fanPos)) {
@@ -437,10 +456,6 @@ public final class ThermalAirCurrentAdapter {
             Map<String, FanPortCandidate> found) {
         BlockPos platePos = NeoForgeWorldView.toBlockPos(plateVoxel);
         for (Direction outward : Direction.values()) {
-            BlockPos roomCell = platePos.relative(outward.getOpposite());
-            if (!room.voxels.contains(NeoForgeWorldView.toVoxelPos(roomCell))) {
-                continue;
-            }
             BlockPos airCell = platePos.relative(outward);
             if (!level.isLoaded(airCell)) {
                 continue;
@@ -450,12 +465,6 @@ public final class ThermalAirCurrentAdapter {
                 continue;
             }
             for (Direction flowDir : Direction.values()) {
-                int dot = flowDir.getStepX() * outward.getStepX()
-                        + flowDir.getStepY() * outward.getStepY()
-                        + flowDir.getStepZ() * outward.getStepZ();
-                if (dot < 0) {
-                    continue;
-                }
                 for (int k = 1; k <= maxRange; k++) {
                     BlockPos fanPos = airCell.relative(flowDir.getOpposite(), k);
                     if (!level.isLoaded(fanPos)) {
@@ -505,8 +514,7 @@ public final class ThermalAirCurrentAdapter {
             return null;
         }
         float speed = fan.getSpeed();
-        // pushing == true requires positive RPM along the block's facing direction.
-        if (!Float.isFinite(speed) || speed <= 1e-3f) {
+        if (!Float.isFinite(speed) || Math.abs(speed) <= 1e-3f) {
             return null;
         }
         AirCurrent airCurrent = fan.getAirCurrent();

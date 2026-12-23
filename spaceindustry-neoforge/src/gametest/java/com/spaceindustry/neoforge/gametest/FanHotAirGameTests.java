@@ -951,10 +951,22 @@ public final class FanHotAirGameTests {
         h.assertTrue(drying.isValidAt(level, airCellAbs),
                 "active 55 C plate-adjacent air cell must be valid again");
 
-        // Fan outside the wall blowing tangentially past the hot plate's outer air cell.
-        EncasedFanBlockEntity fan = placeFanAfterScan(
-                h, rel(OX + 7, OY + 2, OZ + 1), Direction.SOUTH, 256.0f);
-        BlockPos itemAbs = h.absolutePos(rel(OX + 7, OY + 2, OZ + 5));
+        // Cache an empty search first, then install a north-facing fan with normal block updates.
+        ThermalAirCurrentAdapter.tickLevel(level);
+        BlockPos fanAbs = h.absolutePos(rel(OX + 7, OY + 2, OZ + 5));
+        BlockPos motorAbs = fanAbs.south();
+        level.setBlockAndUpdate(motorAbs, AllBlocks.CREATIVE_MOTOR.getDefaultState()
+                .setValue(CreativeMotorBlock.FACING, Direction.NORTH));
+        level.setBlockAndUpdate(fanAbs, AllBlocks.ENCASED_FAN.getDefaultState()
+                .setValue(EncasedFanBlock.FACING, Direction.NORTH));
+        CreativeMotorBlockEntity motor = (CreativeMotorBlockEntity) level.getBlockEntity(motorAbs);
+        EncasedFanBlockEntity fan = (EncasedFanBlockEntity) level.getBlockEntity(fanAbs);
+        motor.generatedSpeed.setValue(256);
+        motor.updateGeneratedRotation();
+        fan.getAirCurrent().rebuild();
+        h.assertTrue(fan.getSpeed() < 0 && fan.getAirCurrent().pushing,
+                "north-facing fan must push at a negative axis speed");
+        BlockPos itemAbs = h.absolutePos(rel(OX + 7, OY + 2, OZ + 1));
         ItemEntity item = spawnItem(level, itemAbs, new ItemStack(Items.WHEAT, 4),
                 HotAirFanProcessingType.DRYING_ID, 20);
         double productionBefore = mgr.savedData().productionHeat();

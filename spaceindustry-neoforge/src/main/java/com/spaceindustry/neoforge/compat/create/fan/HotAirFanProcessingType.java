@@ -212,7 +212,7 @@ public final class HotAirFanProcessingType {
     public abstract static class BaseHotAirType implements FanProcessingType {
         @Override
         public boolean isValidAt(Level level, BlockPos pos) {
-            if (level == null || pos == null) {
+            if (level == null || pos == null || !level.isLoaded(pos)) {
                 return false;
             }
             // Immediately defer to every vanilla Create catalyst so water washing,
@@ -221,9 +221,6 @@ public final class HotAirFanProcessingType {
                     || AllFanProcessingTypes.SMOKING.isValidAt(level, pos)
                     || AllFanProcessingTypes.BLASTING.isValidAt(level, pos)
                     || AllFanProcessingTypes.HAUNTING.isValidAt(level, pos)) {
-                return false;
-            }
-            if (!level.isLoaded(pos)) {
                 return false;
             }
             BlockState state = level.getBlockState(pos);

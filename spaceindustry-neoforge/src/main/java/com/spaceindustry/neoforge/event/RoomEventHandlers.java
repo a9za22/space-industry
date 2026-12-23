@@ -1,5 +1,7 @@
 package com.spaceindustry.neoforge.event;
 
+import com.simibubi.create.content.kinetics.fan.EncasedFanBlock;
+import com.spaceindustry.neoforge.compat.create.fan.ThermalAirCurrentAdapter;
 import com.spaceindustry.neoforge.registry.ModBlocks;
 import com.spaceindustry.neoforge.state.RoomWorldManager;
 import net.minecraft.server.level.ServerLevel;
@@ -24,6 +26,9 @@ public final class RoomEventHandlers {
 
     public static void onBlockBreak(BlockEvent.BreakEvent event) {
         if (event.getLevel() instanceof ServerLevel serverLevel) {
+            if (event.getState().getBlock() instanceof EncasedFanBlock) {
+                ThermalAirCurrentAdapter.invalidateCandidates(serverLevel);
+            }
             RoomWorldManager.get(serverLevel).onBlockChanged(event.getPos());
         }
     }
@@ -31,6 +36,9 @@ public final class RoomEventHandlers {
     public static void onBlockPlace(BlockEvent.EntityPlaceEvent event) {
         if (event.getLevel() instanceof ServerLevel serverLevel) {
             Block placed = event.getPlacedBlock().getBlock();
+            if (placed instanceof EncasedFanBlock) {
+                ThermalAirCurrentAdapter.invalidateCandidates(serverLevel);
+            }
             if (placed == ModBlocks.THERMAL_LOUVER.get() || placed == ModBlocks.THERMAL_DUCT.get()) {
                 RoomWorldManager.get(serverLevel).onAnchorPlaced(event.getPos());
             } else {
@@ -47,12 +55,16 @@ public final class RoomEventHandlers {
 
     public static void onNeighborNotify(BlockEvent.NeighborNotifyEvent event) {
         if (event.getLevel() instanceof ServerLevel serverLevel) {
+            if (event.getState().getBlock() instanceof EncasedFanBlock) {
+                ThermalAirCurrentAdapter.invalidateCandidates(serverLevel);
+            }
             RoomWorldManager.get(serverLevel).onBlockChanged(event.getPos());
         }
     }
 
     public static void onChunkLoad(ChunkEvent.Load event) {
         if (event.getLevel() instanceof ServerLevel serverLevel) {
+            ThermalAirCurrentAdapter.invalidateCandidates(serverLevel);
             RoomWorldManager.get(serverLevel).onChunkLoad(event.getChunk().getPos().x, event.getChunk().getPos().z);
         }
     }
@@ -69,6 +81,7 @@ public final class RoomEventHandlers {
 
     public static void onLevelUnload(LevelEvent.Unload event) {
         if (event.getLevel() instanceof ServerLevel serverLevel) {
+            ThermalAirCurrentAdapter.evictLevel(serverLevel);
             RoomWorldManager.evictLevel(serverLevel);
         }
     }
