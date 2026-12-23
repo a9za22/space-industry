@@ -50,4 +50,7 @@
 
 ## Git 与清理
 
-待本次推送与远端 SHA 核对完成后由收尾提交补记最终远端回执与清理清单。
+- 本地交付提交 `9cf5d3a909752505b23d3cb2de5bee840b6d2e84`（24 文件，含本报告、`INSTALL.md`、`SHA256SUMS.txt` 与验证脚本）已非强制推送至 `origin/feat/v0.5-create-steam`，推送后 `git ls-remote` 核对远端分支 SHA 与本地一致。随后仅补记本节的文档收尾提交再次非强制推送，远端最终 SHA 以最终交付回执为准。
+- 名称标签 `v0.4.0-alpha.3` 已备份推送（tag 对象 `3127ca8e2ddb16e41d8533f66520b5c6c41d6152`，指向提交 `30433fe`）；本地 `main` 与远端 `main`（`8fa78b74e7a04b7db4ada2c1ce0a763ccab4f876`）均未合并、未改动，未发布 GitHub Release。
+- 远端 SHA 核对通过后仅清理项目内明确可重建的 Gradle 临时目录：`spaceindustry-core/build/tmp`（18 文件，116,745 B）与 `spaceindustry-neoforge/build/tmp`（66 文件，12,298,670 B）。未运行 `git clean -fdx`。
+- 保留 `.git`、本地分支与标签、`.gradle`、`.superpowers`、根 `build/` 下的历史日志与知识库备份、`spaceindustry-neoforge/build/runs/` 运行目录、模块其余构建产物、`release/v0.5.0-alpha.1/` 内最终 JAR（491,582 B）、文档与 24 个本地证据文件；未触碰其他仓库或用户存档。
