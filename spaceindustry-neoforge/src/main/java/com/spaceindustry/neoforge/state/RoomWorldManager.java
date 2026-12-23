@@ -208,6 +208,7 @@ public final class RoomWorldManager {
         public double storedHeatU;
         public double lastTempC;
         public double prevTempC;
+        public long greenhouseGrowthStages;
         public boolean frozen;
         public boolean needsReloadVerification;
         private final Set<ChunkPos> requiredChunks = new HashSet<>();
@@ -1456,6 +1457,8 @@ public final class RoomWorldManager {
                 // clears an active hot room's heatStress alert.
                 heatStress = heatAlert.isActive();
             }
+            heatStress |= !rr.scan.farmlandSkylights().isEmpty()
+                    && rr.lastTempC > com.spaceindustry.neoforge.event.GreenhouseCropHandler.HEAT_STRESS_C;
         }
         String status = rr.status == null ? "" : rr.status.name();
         return new VisualSyncFilter.RoomSample(rr.lastTempC, heatStress, rr.frozen, status);
@@ -1764,6 +1767,9 @@ public final class RoomWorldManager {
             long sunlit = scan.bedSkylights().values().stream().filter(SkylightResult::seesSky).count()
                     + scan.farmlandSkylights().values().stream().filter(SkylightResult::seesSky).count();
             lines.add(String.format("见天苗床/耕地 %d/%d", sunlit, totalSkylights));
+            if (room != null && !scan.farmlandSkylights().isEmpty()) {
+                lines.add("温室生长阶段 +" + room.greenhouseGrowthStages);
+            }
         }
 
         VoxelPos vp = NeoForgeWorldView.toVoxelPos(targetPos);

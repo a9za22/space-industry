@@ -1,5 +1,6 @@
 package com.spaceindustry.neoforge.world;
 
+import com.simibubi.create.content.kinetics.simpleRelays.ShaftBlock;
 import com.spaceindustry.core.config.MaterialTier;
 import com.spaceindustry.core.world.CellKind;
 import com.spaceindustry.core.world.DeviceRole;
@@ -25,6 +26,8 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.world.Container;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.BasePressurePlateBlock;
+import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FarmBlock;
 import net.minecraft.world.level.block.HopperBlock;
@@ -89,7 +92,10 @@ public final class NeoForgeWorldView implements WorldView {
             return CellKind.INTERIOR_AIR;
         }
         Block block = state.getBlock();
-        if (block instanceof FarmBlock) {
+        if (block instanceof CropBlock || block instanceof BasePressurePlateBlock) {
+            return CellKind.INTERIOR_AIR;
+        }
+        if (block instanceof FarmBlock || block instanceof ShaftBlock) {
             return CellKind.INTERIOR_DEVICE_OR_STORAGE;
         }
         if (block instanceof ThermalHearthBedBlock) {
@@ -299,8 +305,7 @@ public final class NeoForgeWorldView implements WorldView {
         }
         Block block = state.getBlock();
         if (block instanceof FarmBlock) {
-            // Legitimate v0.5 greenhouse surface (legacy crop_bed retired);
-            // Task 11 adds the full vanilla FarmlandBlock + CropBlock semantics.
+            // Keep the skylight on the soil through planting, growth and harvesting.
             return DeviceRole.FARMLAND_CROP;
         }
         if (block instanceof HopperBlock) {
@@ -354,7 +359,8 @@ public final class NeoForgeWorldView implements WorldView {
         if (state == null) {
             return true;
         }
-        return !state.isAir() && !state.is(Blocks.BARRIER) && !MaterialClassifier.isSkylightGlass(state);
+        return !state.isAir() && !state.is(Blocks.BARRIER)
+                && !(state.getBlock() instanceof CropBlock) && !MaterialClassifier.isSkylightGlass(state);
     }
 
     @Override

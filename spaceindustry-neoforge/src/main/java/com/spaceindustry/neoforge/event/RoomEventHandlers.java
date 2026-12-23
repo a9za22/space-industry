@@ -7,6 +7,8 @@ import com.spaceindustry.neoforge.state.RoomWorldManager;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.CropBlock;
+import net.minecraft.world.level.block.FarmBlock;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.level.ChunkWatchEvent;
@@ -55,6 +57,10 @@ public final class RoomEventHandlers {
 
     public static void onNeighborNotify(BlockEvent.NeighborNotifyEvent event) {
         if (event.getLevel() instanceof ServerLevel serverLevel) {
+            if (event.getState().getBlock() instanceof CropBlock
+                    && serverLevel.getBlockState(event.getPos().below()).getBlock() instanceof FarmBlock) {
+                return;
+            }
             if (event.getState().getBlock() instanceof EncasedFanBlock) {
                 ThermalAirCurrentAdapter.invalidateCandidates(serverLevel);
             }
