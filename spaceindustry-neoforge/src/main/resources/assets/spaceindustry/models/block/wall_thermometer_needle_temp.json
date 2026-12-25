@@ -1,20 +1,109 @@
 {
   "parent": "minecraft:block/block",
   "textures": {
-    "particle": "minecraft:block/redstone_block",
-    "all": "minecraft:block/redstone_block"
+    "particle": "spaceindustry:block/wall_thermometer_needle",
+    "needle": "spaceindustry:block/wall_thermometer_needle",
+    "brass": "spaceindustry:block/shared/brass_trim"
   },
   "elements": [
     {
-      "from": [7.6, 8, 7.9],
-      "to": [8.4, 15.2, 8.1],
+      "from": [
+        7.55,
+        7.0,
+        7.85
+      ],
+      "to": [
+        8.45,
+        14.8,
+        8.15
+      ],
       "faces": {
-        "down": {"texture": "#all", "uv": [0, 0, 16, 16]},
-        "up": {"texture": "#all", "uv": [0, 0, 16, 16]},
-        "north": {"texture": "#all", "uv": [0, 0, 16, 16]},
-        "south": {"texture": "#all", "uv": [0, 0, 16, 16]},
-        "west": {"texture": "#all", "uv": [0, 0, 16, 16]},
-        "east": {"texture": "#all", "uv": [0, 0, 16, 16]}
+        "north": {
+          "texture": "#needle",
+          "uv": [
+            8,
+            0,
+            16,
+            16
+          ]
+        },
+        "south": {
+          "texture": "#needle",
+          "uv": [
+            8,
+            0,
+            16,
+            16
+          ]
+        },
+        "east": {
+          "texture": "#needle",
+          "uv": [
+            8,
+            0,
+            16,
+            16
+          ]
+        },
+        "west": {
+          "texture": "#needle",
+          "uv": [
+            8,
+            0,
+            16,
+            16
+          ]
+        },
+        "up": {
+          "texture": "#needle",
+          "uv": [
+            8,
+            0,
+            16,
+            16
+          ]
+        },
+        "down": {
+          "texture": "#needle",
+          "uv": [
+            8,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        7.4,
+        6.2,
+        7.85
+      ],
+      "to": [
+        8.6,
+        7.4,
+        8.15
+      ],
+      "faces": {
+        "north": {
+          "texture": "#brass"
+        },
+        "south": {
+          "texture": "#brass"
+        },
+        "east": {
+          "texture": "#brass"
+        },
+        "west": {
+          "texture": "#brass"
+        },
+        "up": {
+          "texture": "#brass"
+        },
+        "down": {
+          "texture": "#brass"
+        }
       }
     }
   ]

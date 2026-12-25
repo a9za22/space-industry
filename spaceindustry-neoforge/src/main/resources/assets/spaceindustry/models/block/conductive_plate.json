@@ -1,21 +1,70 @@
 {
   "parent": "minecraft:block/block",
+  "render_type": "minecraft:cutout",
   "textures": {
-    "particle": "minecraft:block/iron_block",
-    "all": "minecraft:block/iron_block"
+    "particle": "spaceindustry:block/conductive_plate_side",
+    "top": "spaceindustry:block/conductive_plate_top",
+    "side": "spaceindustry:block/conductive_plate_side",
+    "bottom": "spaceindustry:block/shared/cast_iron_frame",
+    "glow": "spaceindustry:block/conductive_plate_glow"
   },
   "elements": [
     {
-      "from": [0, 0, 0],
-      "to": [16, 16, 16],
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
       "faces": {
-        "down": {"texture": "#all", "uv": [0, 0, 16, 16], "tintindex": 0},
-        "up": {"texture": "#all", "uv": [0, 0, 16, 16], "tintindex": 0},
-        "north": {"texture": "#all", "uv": [0, 0, 16, 16], "tintindex": 0},
-        "south": {"texture": "#all", "uv": [0, 0, 16, 16], "tintindex": 0},
-        "west": {"texture": "#all", "uv": [0, 0, 16, 16], "tintindex": 0},
-        "east": {"texture": "#all", "uv": [0, 0, 16, 16], "tintindex": 0}
+        "north": {
+          "texture": "#side",
+          "cullface": "north"
+        },
+        "south": {
+          "texture": "#side",
+          "cullface": "south"
+        },
+        "east": {
+          "texture": "#side",
+          "cullface": "east"
+        },
+        "west": {
+          "texture": "#side",
+          "cullface": "west"
+        },
+        "up": {
+          "texture": "#top",
+          "cullface": "up"
+        },
+        "down": {
+          "texture": "#bottom",
+          "cullface": "down"
+        }
       }
+    },
+    {
+      "from": [
+        0,
+        16.02,
+        0
+      ],
+      "to": [
+        16,
+        16.02,
+        16
+      ],
+      "faces": {
+        "up": {
+          "texture": "#glow",
+          "tintindex": 0
+        }
+      },
+      "shade": false
     }
   ]
 }

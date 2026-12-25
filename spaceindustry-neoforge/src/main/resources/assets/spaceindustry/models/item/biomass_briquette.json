@@ -1,4 +1,6 @@
 {
   "parent": "minecraft:item/generated",
-  "textures": {"layer0": "spaceindustry:item/biomass_briquette"}
+  "textures": {
+    "layer0": "spaceindustry:item/biomass_briquette"
+  }
 }

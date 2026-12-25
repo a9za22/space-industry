@@ -1,21 +1,82 @@
 {
   "parent": "minecraft:block/block",
+  "render_type": "minecraft:cutout",
   "textures": {
-    "particle": "minecraft:block/copper_block",
-    "all": "minecraft:block/copper_block"
+    "particle": "spaceindustry:block/evaporator_casing_wall",
+    "wall": "spaceindustry:block/evaporator_casing_wall",
+    "glow": "spaceindustry:block/evaporator_casing_glow"
   },
   "elements": [
     {
-      "from": [0, 0, 0],
-      "to": [16, 16, 16],
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
       "faces": {
-        "down": {"texture": "#all", "uv": [0, 0, 16, 16], "tintindex": 0},
-        "up": {"texture": "#all", "uv": [0, 0, 16, 16], "tintindex": 0},
-        "north": {"texture": "#all", "uv": [0, 0, 16, 16], "tintindex": 0},
-        "south": {"texture": "#all", "uv": [0, 0, 16, 16], "tintindex": 0},
-        "west": {"texture": "#all", "uv": [0, 0, 16, 16], "tintindex": 0},
-        "east": {"texture": "#all", "uv": [0, 0, 16, 16], "tintindex": 0}
+        "north": {
+          "texture": "#wall"
+        },
+        "south": {
+          "texture": "#wall"
+        },
+        "east": {
+          "texture": "#wall"
+        },
+        "west": {
+          "texture": "#wall"
+        },
+        "up": {
+          "texture": "#wall"
+        },
+        "down": {
+          "texture": "#wall"
+        }
       }
+    },
+    {
+      "from": [
+        -0.02,
+        -0.02,
+        -0.02
+      ],
+      "to": [
+        16.02,
+        16.02,
+        16.02
+      ],
+      "faces": {
+        "north": {
+          "texture": "#glow",
+          "tintindex": 0
+        },
+        "south": {
+          "texture": "#glow",
+          "tintindex": 0
+        },
+        "east": {
+          "texture": "#glow",
+          "tintindex": 0
+        },
+        "west": {
+          "texture": "#glow",
+          "tintindex": 0
+        },
+        "up": {
+          "texture": "#glow",
+          "tintindex": 0
+        },
+        "down": {
+          "texture": "#glow",
+          "tintindex": 0
+        }
+      },
+      "shade": false
     }
   ]
 }

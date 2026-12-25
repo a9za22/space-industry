@@ -10,7 +10,7 @@
 | 纯 Java 核心 | 15 组，82 项通过，零失败和跳过 |
 | NeoForge GameTest | 73 项通过，含蒸汽、热风、温室、锅炉/搅拌盆开关、真实机械收割与固定物流回炉 T18 |
 | NeoForge build | 15 个任务全部重新执行，构建成功 |
-| 发布 JAR | 491,582 B，293 条目。GameTest 代码、结构模板、嵌入 Create/Flywheel 均零命中 |
+| 发布 JAR | 506,535 B，322 条目（含方案 A 全量美术资源）。GameTest 代码、结构模板、嵌入 Create/Flywheel 均零命中 |
 | 版本 | Minecraft 1.21.1 / NeoForge 21.1.268 / Create 6.0.10 / Flywheel 1.0.6 / Ponder 1.0.82 |
 
 运行了 `pwsh -File tools/Verify-Demo.ps1`。脚本的实际 Gradle 调用如下。
@@ -19,7 +19,13 @@
 .\gradlew.bat :spaceindustry-core:test :spaceindustry-neoforge:runGameTestServer :spaceindustry-neoforge:build --rerun-tasks --console=plain
 ```
 
-本地安装包为 `spaceindustry-0.5.0-alpha.1.jar`，大小 `491,582 B`，SHA-256 见 [SHA256SUMS.txt](SHA256SUMS.txt)。本次全量日志为 `evidence/verification-20261224-030259-397.log`（`evidence/` 由忽略规则覆盖，本机保留；旧轮证据未删除）。
+本地安装包为 `spaceindustry-0.5.0-alpha.1.jar`，大小 `506,535 B`，SHA-256 见 [SHA256SUMS.txt](SHA256SUMS.txt)。最新全量日志为 `evidence/verification-20261225-083130-131.log`（上一轮为 `evidence/verification-20261224-030259-397.log`；`evidence/` 由忽略规则覆盖，本机保留；旧轮证据未删除）。
+
+## 2026-12-25 增量更新：方案 A 美术与建模资源落地
+
+- 落地 [docs/v0.5-plan-a-art-spec.md](../../docs/v0.5-plan-a-art-spec.md)（Create 6.0 蒸汽黄铜工坊风）及 `plan_a_adapted.zip` 全部 58 个条目：1 份 `firebox_grate.json` 方块状态（`blackbody_level=0` 与 `1..15` 分模型）、18 份方块/部件模型（含新增 `firebox_grate_lit`、`condenser_bank_port`、`evaporator_casing_flange`）、11 份物品模型与 27 张 16×16 贴图（含 `textures/block/shared/` 公共材质与独立 `*_glow.png`）。
+- 自动化校验结果：55 个资源 JSON 解析 0 错，19 个方块模型 MC 1.21.1 坐标/旋转角/UV 约束 0 错，0 缺失模型引用，0 缺失贴图引用，29 张 PNG 全部为有效 16×16 图像；与现有 `BlackbodyTintProvider`（独立 `_glow` `tintindex: 0`）、`ThermalHearthBedRenderer`（`SLAB_TOP_Y=0.27f` 对齐 `4/16` 盘面）和 Flywheel 视觉类坐标兼容，无需改动 Java 代码。
+- 重跑 `pwsh -File tools/Verify-Demo.ps1` 与 `:spaceindustry-neoforge:prepareClientRun` 全绿：Core `82/82`（15 组）、GameTest `73/73`（5.318 s）、新 JAR `506,535 B` / `322 条目`（内含 `29 PNG / 19 block models / 12 item models / 10 blockstates`，0 违规项）。客户端实机视觉与光影仍待人工启动确认。
 
 ## Task 12：搅拌盆加热源开关
 

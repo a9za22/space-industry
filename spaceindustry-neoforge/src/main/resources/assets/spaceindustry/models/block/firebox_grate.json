@@ -1,20 +1,81 @@
 {
   "parent": "minecraft:block/block",
+  "render_type": "minecraft:cutout",
   "textures": {
-    "particle": "minecraft:block/nether_bricks",
-    "all": "minecraft:block/nether_bricks"
+    "particle": "spaceindustry:block/shared/cast_iron_frame",
+    "frame": "spaceindustry:block/shared/cast_iron_frame",
+    "bars": "spaceindustry:block/firebox_grate_bars",
+    "inner": "spaceindustry:block/firebox_grate_inner"
   },
   "elements": [
     {
-      "from": [0, 0, 0],
-      "to": [16, 16, 16],
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
       "faces": {
-        "down": {"texture": "#all", "uv": [0, 0, 16, 16], "tintindex": 0},
-        "up": {"texture": "#all", "uv": [0, 0, 16, 16], "tintindex": 0},
-        "north": {"texture": "#all", "uv": [0, 0, 16, 16], "tintindex": 0},
-        "south": {"texture": "#all", "uv": [0, 0, 16, 16], "tintindex": 0},
-        "west": {"texture": "#all", "uv": [0, 0, 16, 16], "tintindex": 0},
-        "east": {"texture": "#all", "uv": [0, 0, 16, 16], "tintindex": 0}
+        "north": {
+          "texture": "#bars",
+          "cullface": "north"
+        },
+        "south": {
+          "texture": "#frame",
+          "cullface": "south"
+        },
+        "east": {
+          "texture": "#frame",
+          "cullface": "east"
+        },
+        "west": {
+          "texture": "#frame",
+          "cullface": "west"
+        },
+        "up": {
+          "texture": "#bars",
+          "cullface": "up"
+        },
+        "down": {
+          "texture": "#frame",
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "from": [
+        1.5,
+        1.5,
+        1.5
+      ],
+      "to": [
+        14.5,
+        14.5,
+        14.5
+      ],
+      "faces": {
+        "north": {
+          "texture": "#inner"
+        },
+        "south": {
+          "texture": "#inner"
+        },
+        "east": {
+          "texture": "#inner"
+        },
+        "west": {
+          "texture": "#inner"
+        },
+        "up": {
+          "texture": "#inner"
+        },
+        "down": {
+          "texture": "#inner"
+        }
       }
     }
   ]

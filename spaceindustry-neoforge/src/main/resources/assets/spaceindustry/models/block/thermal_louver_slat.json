@@ -1,21 +1,41 @@
 {
-  "parent": "minecraft:block/block",
   "textures": {
-    "particle": "spaceindustry:block/thermal_louver",
-    "all": "spaceindustry:block/thermal_louver"
+    "slat": "spaceindustry:block/thermal_louver_slat",
+    "particle": "spaceindustry:block/thermal_louver_slat"
   },
   "elements": [
     {
-      "from": [1, 7, 7],
-      "to": [15, 9, 9],
+      "from": [
+        2,
+        7.5,
+        6
+      ],
+      "to": [
+        14,
+        8.5,
+        10
+      ],
       "faces": {
-        "down": {"texture": "#all", "uv": [0, 0, 16, 16]},
-        "up": {"texture": "#all", "uv": [0, 0, 16, 16]},
-        "north": {"texture": "#all", "uv": [0, 0, 16, 16]},
-        "south": {"texture": "#all", "uv": [0, 0, 16, 16]},
-        "west": {"texture": "#all", "uv": [0, 0, 16, 16]},
-        "east": {"texture": "#all", "uv": [0, 0, 16, 16]}
+        "north": {
+          "texture": "#slat"
+        },
+        "south": {
+          "texture": "#slat"
+        },
+        "east": {
+          "texture": "#slat"
+        },
+        "west": {
+          "texture": "#slat"
+        },
+        "up": {
+          "texture": "#slat"
+        },
+        "down": {
+          "texture": "#slat"
+        }
       }
     }
-  ]
+  ],
+  "parent": "minecraft:block/block"
 }

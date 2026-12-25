@@ -1,22 +1,216 @@
 {
   "parent": "minecraft:block/block",
+  "render_type": "minecraft:cutout",
   "textures": {
-    "particle": "minecraft:block/iron_block",
-    "side": "minecraft:block/iron_block",
-    "top": "minecraft:block/magma"
+    "particle": "spaceindustry:block/thermal_hearth_bed_rim",
+    "rim": "spaceindustry:block/thermal_hearth_bed_rim",
+    "floor": "spaceindustry:block/thermal_hearth_bed_floor",
+    "iron": "spaceindustry:block/shared/cast_iron_frame",
+    "glow": "spaceindustry:block/thermal_hearth_bed_glow"
   },
   "elements": [
     {
-      "from": [0, 0, 0],
-      "to": [16, 4, 16],
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        4,
+        16
+      ],
       "faces": {
-        "down": {"texture": "#side", "uv": [0, 0, 16, 16]},
-        "up": {"texture": "#top", "uv": [0, 0, 16, 16]},
-        "north": {"texture": "#side", "uv": [0, 12, 16, 16]},
-        "south": {"texture": "#side", "uv": [0, 12, 16, 16]},
-        "west": {"texture": "#side", "uv": [0, 12, 16, 16]},
-        "east": {"texture": "#side", "uv": [0, 12, 16, 16]}
+        "north": {
+          "texture": "#rim",
+          "uv": [
+            0,
+            10,
+            16,
+            16
+          ]
+        },
+        "south": {
+          "texture": "#rim",
+          "uv": [
+            0,
+            10,
+            16,
+            16
+          ]
+        },
+        "east": {
+          "texture": "#rim",
+          "uv": [
+            0,
+            10,
+            16,
+            16
+          ]
+        },
+        "west": {
+          "texture": "#rim",
+          "uv": [
+            0,
+            10,
+            16,
+            16
+          ]
+        },
+        "up": {
+          "texture": "#floor"
+        },
+        "down": {
+          "texture": "#iron"
+        }
       }
+    },
+    {
+      "from": [
+        0,
+        4,
+        0
+      ],
+      "to": [
+        16,
+        7,
+        2
+      ],
+      "faces": {
+        "north": {
+          "texture": "#rim"
+        },
+        "south": {
+          "texture": "#rim"
+        },
+        "east": {
+          "texture": "#rim"
+        },
+        "west": {
+          "texture": "#rim"
+        },
+        "up": {
+          "texture": "#rim"
+        },
+        "down": {
+          "texture": "#rim"
+        }
+      }
+    },
+    {
+      "from": [
+        0,
+        4,
+        14
+      ],
+      "to": [
+        16,
+        7,
+        16
+      ],
+      "faces": {
+        "north": {
+          "texture": "#rim"
+        },
+        "south": {
+          "texture": "#rim"
+        },
+        "east": {
+          "texture": "#rim"
+        },
+        "west": {
+          "texture": "#rim"
+        },
+        "up": {
+          "texture": "#rim"
+        },
+        "down": {
+          "texture": "#rim"
+        }
+      }
+    },
+    {
+      "from": [
+        0,
+        4,
+        2
+      ],
+      "to": [
+        2,
+        7,
+        14
+      ],
+      "faces": {
+        "north": {
+          "texture": "#rim"
+        },
+        "south": {
+          "texture": "#rim"
+        },
+        "east": {
+          "texture": "#rim"
+        },
+        "west": {
+          "texture": "#rim"
+        },
+        "up": {
+          "texture": "#rim"
+        },
+        "down": {
+          "texture": "#rim"
+        }
+      }
+    },
+    {
+      "from": [
+        14,
+        4,
+        2
+      ],
+      "to": [
+        16,
+        7,
+        14
+      ],
+      "faces": {
+        "north": {
+          "texture": "#rim"
+        },
+        "south": {
+          "texture": "#rim"
+        },
+        "east": {
+          "texture": "#rim"
+        },
+        "west": {
+          "texture": "#rim"
+        },
+        "up": {
+          "texture": "#rim"
+        },
+        "down": {
+          "texture": "#rim"
+        }
+      }
+    },
+    {
+      "from": [
+        2,
+        4.02,
+        2
+      ],
+      "to": [
+        14,
+        4.02,
+        14
+      ],
+      "faces": {
+        "up": {
+          "texture": "#glow",
+          "tintindex": 0
+        }
+      },
+      "shade": false
     }
   ]
 }
