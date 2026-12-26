@@ -35,6 +35,10 @@ public class WallThermometerVisual extends AbstractBlockEntityVisual<WallThermom
     private final TransformedInstance tempNeedle;
     private final TransformedInstance dpNeedle;
 
+    public static void initPartialModels() {
+        // Static PartialModel fields are initialized when this class loads.
+    }
+
     public WallThermometerVisual(VisualizationContext context, WallThermometerBlockEntity blockEntity, float partialTick) {
         super(context, blockEntity, partialTick);
         this.base = createInstance(context, Models.block(blockState));

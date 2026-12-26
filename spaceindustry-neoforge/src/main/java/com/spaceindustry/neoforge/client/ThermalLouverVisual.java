@@ -34,6 +34,10 @@ public class ThermalLouverVisual extends AbstractBlockEntityVisual<ThermalLouver
     private final TransformedInstance[] slats;
     private float smoothedOpening;
 
+    public static void initPartialModels() {
+        // Static PartialModel fields are initialized when this class loads.
+    }
+
     public ThermalLouverVisual(VisualizationContext context, ThermalLouverBlockEntity blockEntity, float partialTick) {
         super(context, blockEntity, partialTick);
         this.base = createInstance(context, Models.block(blockState));

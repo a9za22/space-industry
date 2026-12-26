@@ -2,53 +2,53 @@
   "parent": "minecraft:block/block",
   "textures": {
     "particle": "spaceindustry:block/shared/andesite_casing",
-    "shaft": "spaceindustry:block/shared/andesite_casing",
+    "andesite": "spaceindustry:block/shared/andesite_casing",
     "brass": "spaceindustry:block/shared/brass_trim",
     "iron": "spaceindustry:block/shared/cast_iron_frame"
   },
   "elements": [
     {
       "from": [
-        6.75,
-        0.5,
-        6.75
+        5.0,
+        2.85,
+        7.65
       ],
       "to": [
-        9.25,
-        15.5,
-        9.25
+        8.0,
+        3.55,
+        8.35
       ],
       "faces": {
         "north": {
-          "texture": "#shaft"
+          "texture": "#andesite"
         },
         "south": {
-          "texture": "#shaft"
+          "texture": "#andesite"
         },
         "east": {
-          "texture": "#shaft"
+          "texture": "#andesite"
         },
         "west": {
-          "texture": "#shaft"
+          "texture": "#andesite"
         },
         "up": {
-          "texture": "#shaft"
+          "texture": "#andesite"
         },
         "down": {
-          "texture": "#shaft"
+          "texture": "#andesite"
         }
       }
     },
     {
       "from": [
-        6.0,
-        13.0,
-        6.0
+        7.35,
+        2.45,
+        7.25
       ],
       "to": [
-        10.0,
-        15.0,
-        10.0
+        8.55,
+        3.95,
+        8.75
       ],
       "faces": {
         "north": {
@@ -73,14 +73,14 @@
     },
     {
       "from": [
-        6.25,
-        1.5,
-        6.25
+        7.65,
+        2.35,
+        7.65
       ],
       "to": [
-        9.75,
-        3.5,
-        9.75
+        8.35,
+        4.05,
+        8.35
       ],
       "faces": {
         "north": {

@@ -95,8 +95,9 @@ public final class ThermalAudioController {
                 var state = level.getBlockState(port);
                 if (state.getBlock() instanceof SteamPistonBlock) {
                     if (loop.rpm() > 1.0) {
-                        long interval = Math.max(3L, Math.min(14L,
-                                Math.round(900.0 / Math.max(1.0, loop.rpm()))));
+                        // Two exhaust strokes (TDC + BDC) per revolution = 600 / RPM ticks per chug.
+                        long interval = Math.max(3L, Math.min(24L,
+                                Math.round(600.0 / Math.max(1.0, loop.rpm()))));
                         float pitch = 0.55f + (float) Math.min(1.0, loop.rpm() / 256.0) * 0.5f;
                         playAt(level, player, port, KEY_PISTON_CHUG, 0.55f, pitch, interval, gameTime);
                     }

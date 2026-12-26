@@ -11,12 +11,14 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.neoforged.neoforge.client.event.ModelEvent;
 import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
@@ -35,6 +37,13 @@ public final class ClientSetup {
     private static ResourceKey<Level> lastClientDimension;
 
     private ClientSetup() {
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGH)
+    public static void onRegisterAdditionalModels(ModelEvent.RegisterAdditional event) {
+        SteamPistonVisual.initPartialModels();
+        ThermalLouverVisual.initPartialModels();
+        WallThermometerVisual.initPartialModels();
     }
 
     @SubscribeEvent
@@ -103,6 +112,7 @@ public final class ClientSetup {
             if (trackedDimension != null) {
                 ClientVisualSyncHandler.clearDimension(trackedDimension);
                 ThermalAudioController.clearDimension(trackedDimension);
+                ThermalParticleEmitter.clearDimension(trackedDimension);
             }
             lastClientDimension = dimension;
         }
@@ -120,6 +130,7 @@ public final class ClientSetup {
     private static void clearAllClientSyncState() {
         ClientVisualSyncHandler.clearAll();
         ThermalAudioController.clearAll();
+        ThermalParticleEmitter.clearAll();
         lastClientLevel = new WeakReference<>(null);
         lastClientDimension = null;
     }

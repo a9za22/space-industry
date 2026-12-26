@@ -1,85 +1,86 @@
 {
   "parent": "minecraft:block/block",
   "textures": {
-    "particle": "spaceindustry:block/shared/cast_iron_frame",
+    "particle": "spaceindustry:block/shared/brass_trim",
     "iron": "spaceindustry:block/shared/cast_iron_frame",
-    "brass": "spaceindustry:block/shared/brass_trim"
+    "brass": "spaceindustry:block/shared/brass_trim",
+    "copper": "spaceindustry:block/shared/copper_pipe"
   },
   "elements": [
     {
       "from": [
-        1.5,
-        6.25,
-        7.0
-      ],
-      "to": [
-        14.5,
-        7.75,
-        9.0
-      ],
-      "faces": {
-        "north": {
-          "texture": "#iron"
-        },
-        "south": {
-          "texture": "#iron"
-        },
-        "east": {
-          "texture": "#iron"
-        },
-        "west": {
-          "texture": "#iron"
-        },
-        "up": {
-          "texture": "#iron"
-        },
-        "down": {
-          "texture": "#iron"
-        }
-      }
-    },
-    {
-      "from": [
-        7.0,
-        6.25,
-        1.5
-      ],
-      "to": [
-        9.0,
-        7.75,
-        14.5
-      ],
-      "faces": {
-        "north": {
-          "texture": "#iron"
-        },
-        "south": {
-          "texture": "#iron"
-        },
-        "east": {
-          "texture": "#iron"
-        },
-        "west": {
-          "texture": "#iron"
-        },
-        "up": {
-          "texture": "#iron"
-        },
-        "down": {
-          "texture": "#iron"
-        }
-      }
-    },
-    {
-      "from": [
-        6.0,
-        5.75,
-        6.0
+        6.2,
+        4.1,
+        7.25
       ],
       "to": [
         10.0,
-        8.25,
-        10.0
+        5.15,
+        8.75
+      ],
+      "faces": {
+        "north": {
+          "texture": "#iron"
+        },
+        "south": {
+          "texture": "#iron"
+        },
+        "east": {
+          "texture": "#iron"
+        },
+        "west": {
+          "texture": "#iron"
+        },
+        "up": {
+          "texture": "#iron"
+        },
+        "down": {
+          "texture": "#iron"
+        }
+      }
+    },
+    {
+      "from": [
+        5.4,
+        4.15,
+        6.6
+      ],
+      "to": [
+        7.2,
+        5.1,
+        9.4
+      ],
+      "faces": {
+        "north": {
+          "texture": "#iron"
+        },
+        "south": {
+          "texture": "#iron"
+        },
+        "east": {
+          "texture": "#iron"
+        },
+        "west": {
+          "texture": "#iron"
+        },
+        "up": {
+          "texture": "#iron"
+        },
+        "down": {
+          "texture": "#iron"
+        }
+      }
+    },
+    {
+      "from": [
+        8.95,
+        2.55,
+        7.55
+      ],
+      "to": [
+        9.85,
+        5.25,
+        8.45
       ],
       "faces": {
         "north": {
@@ -104,65 +105,33 @@
     },
     {
       "from": [
-        1.0,
-        6.0,
-        6.75
+        8.8,
+        2.35,
+        7.4
       ],
       "to": [
-        2.5,
-        8.0,
-        9.25
+        10.0,
+        2.65,
+        8.6
       ],
       "faces": {
         "north": {
-          "texture": "#brass"
+          "texture": "#copper"
         },
         "south": {
-          "texture": "#brass"
+          "texture": "#copper"
         },
         "east": {
-          "texture": "#brass"
+          "texture": "#copper"
         },
         "west": {
-          "texture": "#brass"
+          "texture": "#copper"
         },
         "up": {
-          "texture": "#brass"
+          "texture": "#copper"
         },
         "down": {
-          "texture": "#brass"
-        }
-      }
-    },
-    {
-      "from": [
-        13.5,
-        6.0,
-        6.75
-      ],
-      "to": [
-        15.0,
-        8.0,
-        9.25
-      ],
-      "faces": {
-        "north": {
-          "texture": "#brass"
-        },
-        "south": {
-          "texture": "#brass"
-        },
-        "east": {
-          "texture": "#brass"
-        },
-        "west": {
-          "texture": "#brass"
-        },
-        "up": {
-          "texture": "#brass"
-        },
-        "down": {
-          "texture": "#brass"
+          "texture": "#copper"
         }
       }
     }

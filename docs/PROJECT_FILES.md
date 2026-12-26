@@ -1,20 +1,21 @@
 # 《空间工业：初燃》项目文件清单
 
-更新日期：2026-12-24　｜　当前开发：`0.5.0-alpha.1`（Minecraft `1.21.1` · NeoForge `21.1.268` · Java `21` · Create `6.0.10`）
+更新日期：2026-12-26　｜　当前基线：`0.5.0-alpha.1` · 开发预览：`0.5.1-dev.1`（Minecraft `1.21.1` · NeoForge `21.1.268` · Java `21` · Create `6.0.10`）
 
 ## v0.5 开发目录
 
 - `spaceindustry-core/src/main` 与 `src/test` 放纯 Java 物理、空间扫描及单测。
 - `spaceindustry-neoforge/src/main` 放 Minecraft 适配、运行资源和元数据。`src/gametest` 放独立测试模组与结构模板。
-- [v0.5 设计](superpowers/specs/2026-12-22-space-industry-v0.5-create-steam-design.md)、[实施计划](superpowers/plans/2026-12-22-space-industry-v0.5-tdd-plan.md) 与 [方案 A 美术规范](v0.5-plan-a-art-spec.md) 位于 `docs/`。
+- [v0.5 设计](superpowers/specs/2026-12-22-space-industry-v0.5-create-steam-design.md)、[实施计划](superpowers/plans/2026-12-22-space-industry-v0.5-tdd-plan.md)、[T19/T20 计划](superpowers/plans/2026-12-26-space-industry-v0.5.1-t19-t20.md) 与 [方案 A 美术规范](v0.5-plan-a-art-spec.md) 位于 `docs/`。
 - GameTest 在 `spaceindustry-neoforge/build/runs/gametest/` 运行。测试存档、配置与日志由 `build/` 忽略规则覆盖。
 - `tools/` 放生成工具，`仿真/` 放离线预演，`release/` 放分版本试玩材料。
-- [v0.5 试玩说明](../release/v0.5.0-alpha.1/INSTALL.md) 与 [验证报告](../release/v0.5.0-alpha.1/VERIFICATION.md) 位于 `release/v0.5.0-alpha.1/`。本地 JAR、日志、截图和临时测试世界由 Git 忽略。
+- [v0.5.0-alpha.1 试玩说明](../release/v0.5.0-alpha.1/INSTALL.md) 与 [验证报告](../release/v0.5.0-alpha.1/VERIFICATION.md) 保留在 `release/v0.5.0-alpha.1/`；[v0.5.1-dev.1 开发预览说明](../release/v0.5.1-dev.1/INSTALL.md) 与 [验证报告](../release/v0.5.1-dev.1/VERIFICATION.md) 位于 `release/v0.5.1-dev.1/`。本地 JAR、日志、截图和临时测试世界由 Git 忽略。
 - `-PisolatedDemoClient` 将开发客户端存档和设置重定向到 `spaceindustry-neoforge/build/runs/demo-client/`。
 - `-PisolatedDemoJar` 从 `spaceindustry-neoforge/build/runs/demo-jar-client/mods/` 加载待验 JAR。`tools/Verify-Demo.ps1` 执行整套构建、回归与 JAR 内容检查。
 - Create 兼容窄 Mixin：`spaceindustry-neoforge/src/main/java/com/spaceindustry/neoforge/compat/create/mixin/BoilerDataMixin.java`（烈焰人锅炉开关）与 `BasinBlockEntityMixin.java`（搅拌盆加热源开关，导热板 85/150°C 档位）。
 - 《初燃·蒸汽双房》示范与自动物流：`demo/FirstFire.java`、`demo/FirstFireLayout.java`、`demo/FirstFireLogistics.java`（矿石带进热工床与烘干床出料至相邻回料漏斗的端点桥接；其余由传送带、可携储存接口、黄铜漏斗过滤与漏斗链完成）。
-- 新增自动化覆盖：`src/gametest/java/com/spaceindustry/neoforge/gametest/BasinHeatGameTests.java` 与 `T18FullEcosystemDemoGameTests.java`（真实机械轴承收割、PSI 连接、黄铜漏斗过滤、烘干、漏斗回炉、压块燃烧与 cut/seal 对照）。
+- 新增自动化覆盖：`src/gametest/java/com/spaceindustry/neoforge/gametest/BasinHeatGameTests.java`、`T18FullEcosystemDemoGameTests.java`（真实机械轴承收割、PSI 连接、黄铜漏斗过滤、烘干、漏斗回炉、压块燃烧与 cut/seal 对照）、`FirstFireSoakGameTests.java`（T19/T20 卸载重载与长稳态），以及 `spaceindustry-core/src/test/java/com/spaceindustry/core/SteamPistonKinematicsTest.java`（维多利亚活塞运动学、精确转速与 2:1 啮合单测）。
+- 维多利亚蒸汽与齿轮视觉：`spaceindustry-core/.../visual/SteamPistonKinematics.java`、`spaceindustry-neoforge/.../client/{SteamPistonVisual,ThermalParticleEmitter,ThermalAudioController,ClientSetup}.java`、`blockstates/steam_piston.json` 与 `models/block/steam_piston{,_gear_large,_gear_small,_crank,_conrod,_rod,_flywheel}.json`。
 
 ---
 
