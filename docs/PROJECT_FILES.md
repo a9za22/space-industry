@@ -40,8 +40,12 @@
 
 ## 二、源码、工具与构建配置
 
-### 根配置与说明
+### 根配置与协作说明
 - [README.md](../README.md) — 项目总览、构建与试玩入口
+- [CONTRIBUTING.md](../CONTRIBUTING.md) — 多人分支流程、JDK 21 环境速查、项目红线与模块分工
+- [.github/workflows/ci.yml](../.github/workflows/ci.yml) — GitHub Actions 自动 CI（JDK 21 核心单测 + 资产几何校验）
+- [.github/pull_request_template.md](../.github/pull_request_template.md) 与 `.github/ISSUE_TEMPLATE/` — PR 自检清单与任务/缺陷模板
+- [tools/validate_assets.py](../tools/validate_assets.py) — 跨平台 MC 1.21.1 模型、blockstate、贴图与 `PartialModel` 校验脚本
 - [settings.gradle](../settings.gradle) — 双模块声明（`spaceindustry-core`、`spaceindustry-neoforge`）
 - [build.gradle](../build.gradle) — 子项目统一 Java 21 / UTF-8 编译配置
 - [gradle.properties](../gradle.properties) — 版本号、NeoForge/Parchment、`COMPAT` 编码与 `moddev_disable_recompilation` 配置

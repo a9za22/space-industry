@@ -12,7 +12,7 @@ Minecraft 1.21.1 · NeoForge · Java 21 独立工业模组。
 
 `spaceindustry-common.toml` 提供两个默认关闭的 Create 兼容开关：`disableVanillaBlazeBoilers` 让烈焰人燃烧室退出锅炉供热，`replaceBlazeBurnerForBasin` 让搅拌盆忽略烈焰人燃烧室并改由导热板供热（85°C 起支持加热配方，150°C 起支持超热配方）。
 
-开发文档见 [v0.5 设计](docs/superpowers/specs/2026-12-22-space-industry-v0.5-create-steam-design.md)、[实施计划](docs/superpowers/plans/2026-12-22-space-industry-v0.5-tdd-plan.md) 及 [项目目录](docs/PROJECT_FILES.md)。
+开发文档见 [v0.5 设计](docs/superpowers/specs/2026-12-22-space-industry-v0.5-create-steam-design.md)、[实施计划](docs/superpowers/plans/2026-12-22-space-industry-v0.5-tdd-plan.md)、[协作开发指南](CONTRIBUTING.md) 及 [项目目录](docs/PROJECT_FILES.md)。最新开发预览见 [v0.5.1-dev.1 说明](release/v0.5.1-dev.1/INSTALL.md) 与 [验证报告](release/v0.5.1-dev.1/VERIFICATION.md)。
 
 ### 历史试玩《第一炉》 · 0.4.0-alpha.3
 
@@ -40,9 +40,16 @@ $env:Path = "$env:JAVA_HOME_21\bin;$env:Path"
 # 纯 Java 核心测试
 .\gradlew.bat :spaceindustry-core:test
 
+# MC 1.21.1 模型、贴图与 PartialModel 校验
+python tools/validate_assets.py
+
 # NeoForge GameTest（独立运行目录）与模组打包
 .\gradlew.bat :spaceindustry-neoforge:runGameTestServer :spaceindustry-neoforge:build
 
 # 独立客户端测试目录，游戏存档位于模块 build/runs/demo-client
 .\gradlew.bat -PisolatedDemoClient :spaceindustry-neoforge:runClient
 ```
+
+## 多人协作
+
+团队协作者请先阅读 [CONTRIBUTING.md](CONTRIBUTING.md)，当前活跃开发分支为 `feat/v0.5-create-steam`，请基于该分支切出个人任务分支并通过 Pull Request 合入。
