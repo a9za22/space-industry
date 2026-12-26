@@ -1,0 +1,49 @@
+name: Space Industry CI
+
+on:
+  push:
+    branches:
+      - main
+      - "feat/**"
+  pull_request:
+    branches:
+      - main
+      - "feat/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core-and-assets:
+    name: Core Unit Tests & Asset Validation (JDK 21)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: "21"
+          cache: gradle
+
+      - name: Run pure-Java core tests
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --console=plain :spaceindustry-core:test
+
+      - name: Validate MC 1.21.1 models, blockstates, textures & PartialModels
+        run: python3 tools/validate_assets.py
+
+      - name: Upload core test report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: spaceindustry-core-test-report
+          path: spaceindustry-core/build/reports/tests/test/
+          retention-days: 7
