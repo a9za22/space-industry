@@ -64,7 +64,7 @@ public final class RoomEventHandlers {
             if (event.getState().getBlock() instanceof EncasedFanBlock) {
                 ThermalAirCurrentAdapter.invalidateCandidates(serverLevel);
             }
-            RoomWorldManager.get(serverLevel).onBlockChanged(event.getPos());
+            RoomWorldManager.get(serverLevel).onNeighborNotify(event.getPos(), event.getState());
         }
     }
 

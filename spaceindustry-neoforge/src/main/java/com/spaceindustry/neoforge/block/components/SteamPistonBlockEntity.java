@@ -113,10 +113,27 @@ public class SteamPistonBlockEntity extends GeneratingKineticBlockEntity
         return cap;
     }
 
+    private boolean canRefreshKinetics() {
+        return level != null && !level.isClientSide && !tornDown && !isChunkUnloaded() && !isRemoved();
+    }
+
+    private boolean needsSourceStop(float target) {
+        // An overstressed network has zero effective speed but still has a drive.
+        return target == 0.0f && !hasSource() && getTheoreticalSpeed() != 0.0f;
+    }
+
     @Override
     public void tick() {
+        // Create's periodic validation can zero only the generator's local speed.
+        // Propagate a real stop while Create can still see the old speed, otherwise
+        // the next start can collide with the previous speed on downstream shafts.
+        boolean stopping = canRefreshKinetics() && needsSourceStop(getGeneratedSpeed());
+        if (stopping) {
+            lastSpeedUpdateTick = level.getGameTime();
+            refreshKinetics();
+        }
         super.tick();
-        if (level != null && !level.isClientSide) {
+        if (!stopping && canRefreshKinetics()) {
             float target = getGeneratedSpeed();
             long now = level.getGameTime();
             if (target > 0.0f && lastAppliedSpeed > 0.0f && target != lastAppliedSpeed
@@ -153,12 +170,12 @@ public class SteamPistonBlockEntity extends GeneratingKineticBlockEntity
      * changed.</p>
      */
     public void refreshKinetics() {
-        if (tornDown || level == null || level.isClientSide
-                || isChunkUnloaded() || isRemoved()) {
+        if (!canRefreshKinetics()) {
             return;
         }
         float desiredSpeed = getGeneratedSpeed();
-        boolean speedChanged = Float.compare(desiredSpeed, lastAppliedSpeed) != 0;
+        boolean speedChanged = Float.compare(desiredSpeed, lastAppliedSpeed) != 0
+                || needsSourceStop(desiredSpeed);
         lastAppliedSpeed = desiredSpeed;
         float desiredCapacity = calculateAddedStressCapacity();
         boolean capacityChanged = Float.compare(desiredCapacity, lastAppliedCapacity) != 0;

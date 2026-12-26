@@ -14,6 +14,8 @@ import com.spaceindustry.neoforge.config.SpaceIndustryConfig;
 import com.spaceindustry.neoforge.registry.ModItems;
 import com.spaceindustry.neoforge.state.RoomWorldManager;
 import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
+import com.simibubi.create.content.kinetics.motor.CreativeMotorBlockEntity;
+import net.minecraft.core.Direction;
 import net.minecraft.world.Container;
 import net.minecraft.util.RandomSource;
 import net.minecraft.core.BlockPos;
@@ -24,6 +26,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CropBlock;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -78,6 +82,7 @@ public final class T18FullEcosystemDemoGameTests {
         boolean[] trace = new boolean[3];
         int[] phase = {0};
         int[] testTicks = {0};
+        ReturnFlow returnFlow = new ReturnFlow();
         // Transfer this measured condensate with only the placed Create pipes and pump.
         rooms.steamLoopAt(origin.offset(3, 2, 0)).state().setCondensateMassKg(0.25);
         helper.runAtTickTime(150L, () -> {
@@ -92,6 +97,8 @@ public final class T18FullEcosystemDemoGameTests {
         }
         helper.onEachTick(() -> {
             testTicks[0]++;
+            double condensate = rooms.steamLoopAt(origin.offset(3, 2, 0)).state().condensateMassKg();
+            boolean draining = returnFlow.observe(condensate);
             observeLogistics(helper, origin, observed);
             var traceDryer = (ThermalHearthBedBlockEntity) level.getBlockEntity(origin.offset(10, 1, 4));
             var traceGrate = (FireboxGrateBlockEntity) level.getBlockEntity(origin.offset(1, 1, 2));
@@ -153,6 +160,11 @@ public final class T18FullEcosystemDemoGameTests {
                 if (grate == null || grate.saveWithoutMetadata(level.registryAccess()).getDouble("BriquetteBurned") <= 0.0) {
                     return;
                 }
+                // Invalidate the topology during active pumping, not while the
+                // source is empty and Create would drop its old network anyway.
+                if (!draining || condensate < 0.05) {
+                    return;
+                }
                 helper.assertTrue(observed[0] && observed[1] && observed[2] && observed[3]
                                 && observed[4] && observed[6],
                         "real harvester, PSI, hopper chains and dryer must each be observed working: "
@@ -162,11 +174,25 @@ public final class T18FullEcosystemDemoGameTests {
                         "real hot fan must smelt ore on the depot");
                 System.getLogger("spaceindustry.t18").log(System.Logger.Level.INFO,
                         "tick " + testTicks[0] + " briquette burned, cutting ore feed; " + readings(helper, origin));
+                var oldDrain = level.getCapability(Capabilities.FluidHandler.BLOCK, origin.offset(7, 2, 0), Direction.NORTH);
+                helper.assertTrue(oldDrain != null && !oldDrain.drain(1, IFluidHandler.FluidAction.SIMULATE).isEmpty(),
+                        "condenser must be supplying the running pump before cut");
                 commands.performPrefixedCommand(source, "firstfire cut");
+                helper.assertTrue(oldDrain.drain(1, IFluidHandler.FluidAction.SIMULATE).isEmpty(),
+                        "the old port reference must expire on a verified change of chamber cells");
+                returnFlow.cutTick = testTicks[0];
                 phase[0] = 2;
                 return;
             }
             if (phase[0] == 2) {
+                if (!returnFlow.resumed) {
+                    helper.assertTrue(testTicks[0] - returnFlow.cutTick <= 150,
+                            "T20 pump never reconnected to the new condensate port after cut, " + readings(helper, origin));
+                    if (!draining) return;
+                    returnFlow.resumed = true;
+                    System.getLogger("spaceindustry.t18").log(System.Logger.Level.INFO,
+                            "condensate return resumed after " + (testTicks[0] - returnFlow.cutTick) + " ticks");
+                }
                 if (milestones.size() != 1) {
                     return;
                 }
@@ -185,27 +211,41 @@ public final class T18FullEcosystemDemoGameTests {
                 return;
             }
             if (phase[0] == 3) {
-                if (milestones.size() < 2) {
-                    return;
-                }
                 OperatingPoint before = milestones.get(1);
                 OperatingPoint now = operatingPoint(rooms, origin);
-                if (milestones.size() == 2 && now.backpressure() > before.backpressure() + 1.0
-                        && now.su() < before.su() && now.surging()) {
+                // A healthy 36 RPM return can keep up after sealing. Verify the
+                // roof's thermal effect first, then introduce a real bottleneck.
+                if (now.cold() > before.cold() + 2 && !now.surging() && now.su() > 0) {
+                    assertPumpRpm(helper, origin, 36);
                     milestones.add(now);
                     System.getLogger("spaceindustry.t18").log(System.Logger.Level.INFO,
-                            "after seal " + readings(helper, origin));
+                            "after seal, normal return " + readings(helper, origin));
+                    setReturnMotor(helper, origin, 8);
                     phase[0] = 4;
                 }
                 return;
             }
             if (phase[0] == 4) {
-                double sealedPeak = sealedTemperaturePeaks.getFirst();
-                if (milestones.size() != 3 || sealedPeak <= milestones.get(1).cold() + 0.2) {
-                    return;
+                OperatingPoint sealed = milestones.get(2);
+                OperatingPoint now = operatingPoint(rooms, origin);
+                if (now.backpressure() > sealed.backpressure() + 1.0 && now.surging()
+                        && now.su() < Math.min(milestones.get(1).su(), sealed.su())) {
+                    assertPumpRpm(helper, origin, 8);
+                    System.getLogger("spaceindustry.t18").log(System.Logger.Level.INFO,
+                            "sealed, restricted return " + readings(helper, origin));
+                    setReturnMotor(helper, origin, 36);
+                    phase[0] = 5;
                 }
+                return;
+            }
+            if (phase[0] == 5) {
+                OperatingPoint sealed = milestones.get(2);
+                OperatingPoint now = operatingPoint(rooms, origin);
+                if (now.surging() || now.backpressure() > sealed.backpressure() + 1.0
+                        || now.su() < sealed.su() * 0.8 || condensate >= 0.8) return;
+                assertPumpRpm(helper, origin, 36);
                 System.getLogger("spaceindustry.t18").log(System.Logger.Level.INFO,
-                        "tick " + testTicks[0] + " sealed peak east=" + sealedPeak);
+                        "return recovered, peak east=" + sealedTemperaturePeaks.getFirst() + ", " + readings(helper, origin));
                 var grate = (FireboxGrateBlockEntity) level.getBlockEntity(origin.offset(1, 1, 2));
                 helper.assertTrue(grate.saveWithoutMetadata(level.registryAccess()).getDouble("BriquetteBurned") > 0,
                         "completed production cycle must burn a briquette harvested inside the demo");
@@ -222,10 +262,12 @@ public final class T18FullEcosystemDemoGameTests {
                 helper.assertTrue(level.getBlockState(origin.offset(2, 2, 2)).is(Blocks.REDSTONE_BLOCK)
                                 && level.getBlockState(origin.offset(3, 2, 4)).is(Blocks.REDSTONE_BLOCK),
                         "stop must lock both material feeds");
-                phase[0] = 5;
+                phase[0] = 6;
                 helper.succeed();
             }
         });
+        helper.runAtTickTime(6990L, () -> helper.fail(
+                "T18 waiting in phase " + phase[0] + ", " + readings(helper, origin) + ", " + cropLogistics(helper, origin)));
         helper.runAtTickTime(1360L, () -> {
             helper.assertTrue(!milestones.isEmpty(),
                     "warm rooms, an iron ingot, and piston-driven shaft must coincide: " + readings(helper, origin));
@@ -233,6 +275,29 @@ public final class T18FullEcosystemDemoGameTests {
         for (long tick : new long[]{850, 1000, 1100, 1200, 1300, 1400, 1500, 1600, 1700, 1800, 1900}) {
             helper.runAtTickTime(tick, () -> System.getLogger("spaceindustry.t18").log(System.Logger.Level.INFO,
                     "tick " + tick + " " + cropLogistics(helper, origin)));
+        }
+    }
+
+    private static void setReturnMotor(GameTestHelper helper, BlockPos origin, int speed) {
+        var motor = (CreativeMotorBlockEntity) helper.getLevel().getBlockEntity(origin.offset(6, 3, -1));
+        motor.generatedSpeed.setValue(speed);
+        motor.updateGeneratedRotation();
+    }
+
+    private static void assertPumpRpm(GameTestHelper helper, BlockPos origin, int expected) {
+        var pump = (KineticBlockEntity) helper.getLevel().getBlockEntity(origin.offset(5, 2, -1));
+        helper.assertTrue(pump != null && pump.getSpeed() == expected, "expected actual pump RPM " + expected);
+    }
+
+    private static final class ReturnFlow {
+        private double previous = Double.NaN;
+        private int cutTick;
+        private boolean resumed;
+
+        boolean observe(double condensate) {
+            boolean draining = previous - condensate >= 0.001;
+            previous = condensate;
+            return draining;
         }
     }
 

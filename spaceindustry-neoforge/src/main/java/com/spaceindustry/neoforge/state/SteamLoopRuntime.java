@@ -12,10 +12,13 @@ import com.spaceindustry.core.steam.SolverStepResult.LoopStepMetrics;
 import com.spaceindustry.core.steam.SteamWorkRegime;
 import com.spaceindustry.core.world.Direction6;
 import com.spaceindustry.core.world.VoxelPos;
+import com.spaceindustry.neoforge.compat.create.CondensatePipeAdapter;
+import com.spaceindustry.neoforge.registry.ModBlocks;
 import com.spaceindustry.neoforge.world.NeoForgeWorldView;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.FullChunkStatus;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -419,9 +422,15 @@ public final class SteamLoopRuntime {
         return chunk != null && chunk.getFullStatus().isOrAfter(FullChunkStatus.FULL);
     }
 
+    /** A FULL chunk may still be outside the block simulation distance. */
+    boolean isChunkTicking(int x, int z) {
+        return !unloadedChunks.contains(chunkKey(x, z))
+                && level.getChunkSource().isPositionTicking(ChunkPos.asLong(x, z));
+    }
+
     public boolean allRequiredChunksReady(ActiveLoop loop) {
         for (Long key : loop.requiredChunks) {
-            if (!isChunkFull(chunkX(key), chunkZ(key))) {
+            if (!isChunkTicking(chunkX(key), chunkZ(key))) {
                 return false;
             }
         }
@@ -429,19 +438,18 @@ public final class SteamLoopRuntime {
     }
 
     /**
-     * "BEs ready" means every port cell is loaded and, if its block is an
-     * EntityBlock, its BlockEntity exists and is live. In Task 6 no port blocks
-     * are registered yet, so loaded non-BE cells are always ready.
+     * A check must not create a missing machine or renew an unloading chunk's ticket.
      */
     public boolean blockEntitiesReady(ActiveLoop loop) {
         for (VoxelPos cell : loop.portCells) {
             BlockPos pos = NeoForgeWorldView.toBlockPos(cell);
-            if (!level.isLoaded(pos)) {
+            LevelChunk chunk = level.getChunkSource().getChunkNow(cell.chunkX(), cell.chunkZ());
+            if (chunk == null) {
                 return false;
             }
-            BlockState state = level.getBlockState(pos);
+            BlockState state = chunk.getBlockState(pos);
             if (state.getBlock() instanceof EntityBlock) {
-                BlockEntity be = level.getBlockEntity(pos);
+                BlockEntity be = chunk.getBlockEntity(pos, LevelChunk.EntityCreationType.CHECK);
                 if (be == null || be.isRemoved()) {
                     return false;
                 }
@@ -452,6 +460,16 @@ public final class SteamLoopRuntime {
 
     public boolean isReady(ActiveLoop loop) {
         return allRequiredChunksReady(loop) && blockEntitiesReady(loop);
+    }
+
+    /** No Load/Unload event is required when a FULL chunk stops ticking. */
+    void suspendNonTickingLoops() {
+        for (ActiveLoop loop : loops.values()) {
+            if (!loop.frozen && !allRequiredChunksReady(loop)) {
+                loop.frozen = true;
+                loop.needsReloadVerification = true;
+            }
+        }
     }
 
     /**
@@ -662,6 +680,12 @@ public final class SteamLoopRuntime {
             BlockPos pos = NeoForgeWorldView.toBlockPos(cell);
             if (level.isLoaded(pos)) {
                 level.invalidateCapabilities(pos);
+                ActiveLoop current = loopAt(cell);
+                if (current != null && !current.frozen() && !current.needsReloadVerification
+                        && isChunkTicking(cell.chunkX(), cell.chunkZ())
+                        && level.getBlockState(pos).is(ModBlocks.CONDENSER_BANK.get())) {
+                    CondensatePipeAdapter.invalidateSource(level, pos);
+                }
             }
         }
     }
@@ -669,11 +693,6 @@ public final class SteamLoopRuntime {
     private boolean isUnresolvedLoop(ActiveLoop loop, Set<String> suspendedRoomIds) {
         if (!isReady(loop)) {
             return true;
-        }
-        for (Long key : loop.requiredChunks) {
-            if (!isChunkFull(chunkX(key), chunkZ(key))) {
-                return true;
-            }
         }
         if (!suspendedRoomIds.isEmpty()) {
             if ((loop.hotRoomId != null && suspendedRoomIds.contains(loop.hotRoomId))
@@ -985,14 +1004,14 @@ public final class SteamLoopRuntime {
 
     /**
      * Loops eligible for the next coupled solver step: not frozen, all required
-     * chunks FULL and BEs ready, and every referenced room currently active.
+     * chunks ticking and BEs ready, and every referenced room currently active.
      * Returned order is canonical by loopId.
      */
     public List<ActiveLoop> activeLoops(Predicate<String> isRoomActive) {
         Objects.requireNonNull(isRoomActive, "isRoomActive");
         List<ActiveLoop> active = new ArrayList<>();
         for (ActiveLoop loop : loops.values()) {
-            if (loop.frozen || loop.needsReloadVerification || !isReady(loop)) {
+            if (loop.frozen() || loop.needsReloadVerification || !isReady(loop)) {
                 continue;
             }
             if (loop.hotRoomId != null && !isRoomActive.test(loop.hotRoomId)) {

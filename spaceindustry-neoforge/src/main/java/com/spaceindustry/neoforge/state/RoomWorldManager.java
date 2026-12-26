@@ -212,6 +212,7 @@ public final class RoomWorldManager {
         public boolean frozen;
         public boolean needsReloadVerification;
         private final Set<ChunkPos> requiredChunks = new HashSet<>();
+        private final Map<BlockPos, ScannedItemInterface> itemInterfaces = new HashMap<>();
 
         RuntimeRoom(String roomId, RoomStatus status, VoxelPos anchor, ScannedRoom scan, Set<VoxelPos> voxels,
                     double storedHeatU, boolean needsReloadVerification, SimParams params) {
@@ -553,6 +554,18 @@ public final class RoomWorldManager {
         return true;
     }
 
+    /** Ignore transfer pulses only in this subscriber. Explicit edits always use onBlockChanged. */
+    public void onNeighborNotify(BlockPos pos, BlockState state) {
+        RuntimeRoom room = roomAt(pos);
+        if (room != null && !room.frozen && !room.needsReloadVerification) {
+            ScannedItemInterface dock = room.itemInterfaces.get(pos);
+            if (dock != null && dock.matches(level, pos, state)) {
+                return;
+            }
+        }
+        onBlockChanged(pos);
+    }
+
     public void onBlockChanged(BlockPos pos) {
         VoxelPos vp = NeoForgeWorldView.toVoxelPos(pos);
         boolean affected = false;
@@ -593,6 +606,7 @@ public final class RoomWorldManager {
         steamLoops.onChunkUnload(chunkX, chunkZ);
         for (RuntimeRoom rr : rooms.values()) {
             if (touchesChunk(rr, chunkX, chunkZ)) {
+                rr.itemInterfaces.clear();
                 rr.status = RoomStatus.PENDING_UNLOADED;
                 rr.frozen = true;
                 rr.needsReloadVerification = true;
@@ -652,7 +666,7 @@ public final class RoomWorldManager {
         if (tickCounter % 20 == 0) {
             boolean anyReady = false;
             for (RuntimeRoom rr : rooms.values()) {
-                if (rr.needsReloadVerification && allChunksLoaded(rr)) {
+                if (rr.needsReloadVerification && allChunksTicking(rr)) {
                     dirtySeeds.add(rr.anchor);
                     anyReady = true;
                 }
@@ -669,6 +683,16 @@ public final class RoomWorldManager {
             }
         }
 
+        // FULL permits inspection, not processing. Block entities can stop
+        // ticking before ChunkEvent.Unload, or resume without a new Load event.
+        for (RuntimeRoom room : rooms.values()) {
+            if (!room.frozen && room.status == RoomStatus.CLOSED && !allChunksTicking(room)) {
+                room.frozen = true;
+                room.needsReloadVerification = true;
+            }
+        }
+        steamLoops.suspendNonTickingLoops();
+
         // Fixed 4 substeps per second (every 5 game ticks = 0.25 s)
         if (tickCounter % 5 == 0) {
             stepThermalNetwork(params.substepSeconds());
@@ -677,12 +701,12 @@ public final class RoomWorldManager {
 
     private boolean canExecutePendingRescan() {
         for (Long key : pendingRescanChunks) {
-            if (!steamLoops.isChunkFull(SteamLoopRuntime.chunkX(key), SteamLoopRuntime.chunkZ(key))) {
+            if (!steamLoops.isChunkTicking(SteamLoopRuntime.chunkX(key), SteamLoopRuntime.chunkZ(key))) {
                 return false;
             }
         }
         for (RuntimeRoom rr : rooms.values()) {
-            if (touchesAnyRoomChunk(rr.requiredChunks, pendingRescanChunks) && !allChunksLoaded(rr)) {
+            if (touchesAnyRoomChunk(rr.requiredChunks, pendingRescanChunks) && !allChunksTicking(rr)) {
                 return false;
             }
         }
@@ -706,7 +730,7 @@ public final class RoomWorldManager {
         Set<VoxelPos> seeds = new LinkedHashSet<>(dirtySeeds);
         dirtySeeds.clear();
         for (RuntimeRoom rr : rooms.values()) {
-            if (!allChunksLoaded(rr)) {
+            if (!allChunksTicking(rr)) {
                 rr.status = RoomStatus.PENDING_UNLOADED;
                 rr.frozen = true;
                 rr.needsReloadVerification = true;
@@ -719,7 +743,7 @@ public final class RoomWorldManager {
             seeds.add(NeoForgeWorldView.toVoxelPos(bp));
         }
         for (RuntimeRoom rr : suspended) seeds.removeAll(rr.voxels);
-        seeds.removeIf(seed -> !level.isLoaded(NeoForgeWorldView.toBlockPos(seed)));
+        seeds.removeIf(seed -> !steamLoops.isChunkTicking(seed.chunkX(), seed.chunkZ()));
 
         NeoForgeWorldView view = new NeoForgeWorldView(level);
         // F-6: authoritative physics always uses the multi-seed network scan,
@@ -795,6 +819,16 @@ public final class RoomWorldManager {
             }
         }
         steamLoops.applyTopology(descriptors, suspendedRoomIds);
+        for (VoxelPos cell : view.observedStorageInterfaces()) {
+            RuntimeRoom room = rooms.get(scannedVoxelToRoom.get(cell));
+            if (room != null && room.status == RoomStatus.CLOSED) {
+                BlockPos pos = NeoForgeWorldView.toBlockPos(cell);
+                ScannedItemInterface dock = ScannedItemInterface.capture(level, pos);
+                if (dock != null) {
+                    room.itemInterfaces.put(pos, dock);
+                }
+            }
+        }
         resyncReliefValveSetpoints();
 
         observedFlows.clear();
@@ -827,7 +861,7 @@ public final class RoomWorldManager {
             }
         }
         for (BlockPos pos : valvePositions) {
-            if (level.isLoaded(pos)
+            if (level.getChunkSource().isPositionTicking(ChunkPos.asLong(pos))
                     && level.getBlockEntity(pos) instanceof PressureReliefValveBlockEntity valve) {
                 valve.syncSetpoint();
             }
@@ -999,7 +1033,7 @@ public final class RoomWorldManager {
 
     private boolean anyChunkUnavailable(Set<Long> chunks) {
         for (Long key : chunks) {
-            if (!steamLoops.isChunkFull(SteamLoopRuntime.chunkX(key), SteamLoopRuntime.chunkZ(key))) {
+            if (!steamLoops.isChunkTicking(SteamLoopRuntime.chunkX(key), SteamLoopRuntime.chunkZ(key))) {
                 return true;
             }
         }
@@ -1677,9 +1711,9 @@ public final class RoomWorldManager {
         return rr.requiredChunks.contains(new ChunkPos(chunkX, chunkZ));
     }
 
-    private boolean allChunksLoaded(RuntimeRoom rr) {
+    private boolean allChunksTicking(RuntimeRoom rr) {
         for (ChunkPos chunk : rr.requiredChunks) {
-            if (!steamLoops.isChunkFull(chunk.x, chunk.z)) {
+            if (!steamLoops.isChunkTicking(chunk.x, chunk.z)) {
                 return false;
             }
         }

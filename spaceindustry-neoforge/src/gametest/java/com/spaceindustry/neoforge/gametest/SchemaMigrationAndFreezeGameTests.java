@@ -20,13 +20,12 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.server.level.FullChunkStatus;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
-import net.minecraft.world.level.chunk.LevelChunk;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -354,15 +353,8 @@ public final class SchemaMigrationAndFreezeGameTests {
         mgr.loadFromSavedData(new SpaceIndustrySavedData());
 
         BlockPos origin = helper.absolutePos(new BlockPos(0, 0, 0));
-        int[] triple = findThreeConsecutiveFullChunks(level, origin.getX(), origin.getZ());
-        if (triple == null) {
-            int cx = Math.floorDiv(origin.getX(), 16) - 1;
-            int cz = Math.floorDiv(origin.getZ(), 16);
-            for (int dx = 0; dx < 3; dx++) {
-                level.getChunk(cx + dx, cz);
-            }
-            triple = new int[]{cx, cz};
-        }
+        int[] triple = findThreeTickingChunks(level, origin.getX(), origin.getZ());
+        helper.assertTrue(triple != null, "spanning loop requires three block-ticking chunks");
         int chunkAx = triple[0];
         int chunkBx = triple[0] + 1;
         int chunkCx = triple[0] + 2;
@@ -517,25 +509,20 @@ public final class SchemaMigrationAndFreezeGameTests {
         }
     }
 
-    private static int[] findThreeConsecutiveFullChunks(ServerLevel level, int originX, int originZ) {
+    private static int[] findThreeTickingChunks(ServerLevel level, int originX, int originZ) {
         int baseCx = Math.floorDiv(originX, 16);
         int baseCz = Math.floorDiv(originZ, 16);
         for (int dz = -2; dz <= 2; dz++) {
             int cz = baseCz + dz;
             for (int cx = baseCx - 4; cx <= baseCx + 2; cx++) {
-                if (isChunkFullNow(level, cx, cz)
-                        && isChunkFullNow(level, cx + 1, cz)
-                        && isChunkFullNow(level, cx + 2, cz)) {
+                if (level.getChunkSource().isPositionTicking(ChunkPos.asLong(cx, cz))
+                        && level.getChunkSource().isPositionTicking(ChunkPos.asLong(cx + 1, cz))
+                        && level.getChunkSource().isPositionTicking(ChunkPos.asLong(cx + 2, cz))) {
                     return new int[]{cx, cz};
                 }
             }
         }
         return null;
-    }
-
-    private static boolean isChunkFullNow(ServerLevel level, int chunkX, int chunkZ) {
-        LevelChunk chunk = level.getChunkSource().getChunkNow(chunkX, chunkZ);
-        return chunk != null && chunk.getFullStatus().isOrAfter(FullChunkStatus.FULL);
     }
 
     private static VoxelPos cellInChunk(int chunkX, int chunkZ, int localX, int y, int localZ) {

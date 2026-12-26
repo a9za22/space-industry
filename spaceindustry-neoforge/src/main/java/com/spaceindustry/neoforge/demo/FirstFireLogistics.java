@@ -12,6 +12,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Containers;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.items.IItemHandler;
@@ -27,10 +28,16 @@ import net.neoforged.neoforge.items.ItemHandlerHelper;
 final class FirstFireLogistics {
     private FirstFireLogistics() {}
 
+    private static boolean ticking(ServerLevel level, BlockPos pos) {
+        // A FULL chunk can already be leaving simulation distance. A Level read
+        // there would renew its temporary ticket on every logistics tick.
+        return level.getChunkSource().isPositionTicking(ChunkPos.asLong(pos));
+    }
+
     static void tick(ServerLevel level, BlockPos origin) {
         var beltEnd = origin.offset(3, 1, 4);
         var ironBed = beltEnd.west();
-        if (level.isLoaded(beltEnd) && level.isLoaded(ironBed)
+        if (ticking(level, beltEnd) && ticking(level, ironBed)
                 && level.getBlockState(ironBed).is(ModBlocks.THERMAL_HEARTH_BED.get())
                 && level.getBlockEntity(beltEnd) instanceof BeltBlockEntity belt && belt.getSpeed() != 0.0f
                 && belt.getMovementFacing() == Direction.WEST) {
@@ -38,12 +45,12 @@ final class FirstFireLogistics {
         }
 
         var fuelGate = origin.offset(2, 2, 2);
-        if (!level.isLoaded(fuelGate) || !level.getBlockState(fuelGate).isAir()) {
+        if (!ticking(level, fuelGate) || !level.getBlockState(fuelGate).isAir()) {
             return;
         }
         var dryer = origin.offset(10, 1, 4);
         var fuelReturn = origin.offset(9, 1, 4);
-        if (level.isLoaded(dryer) && level.isLoaded(fuelReturn)
+        if (ticking(level, dryer) && ticking(level, fuelReturn)
                 && level.getBlockState(dryer).is(ModBlocks.THERMAL_HEARTH_BED.get())
                 && level.getBlockState(fuelReturn).is(Blocks.HOPPER)) {
             advance(level, dryer, fuelReturn, ModItems.BIOMASS_BRIQUETTE.get());

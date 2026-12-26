@@ -34,6 +34,7 @@ import com.simibubi.create.AllBlocks;
 import com.simibubi.create.content.kinetics.KineticNetwork;
 import com.simibubi.create.content.kinetics.base.IRotate;
 import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
+import com.simibubi.create.content.kinetics.motor.CreativeMotorBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
@@ -45,6 +46,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -56,7 +58,11 @@ import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.EventHooks;
+import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -65,11 +71,13 @@ import net.neoforged.neoforge.items.IItemHandler;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 
 @GameTestHolder(SpaceIndustryMod.MOD_ID)
 @PrefixGameTestTemplate(false)
@@ -250,9 +258,9 @@ public final class Phase1ComponentsAndPortsGameTests {
             if (lz == 15) unrelatedChunks.add(SteamLoopRuntime.chunkKey(vcx, vcz + 1));
         }
 
-        // Locate three consecutive FULL chunks outside the unrelated room's chunk set.
+        // A FULL chunk may be outside simulation distance. Keep the unrelated room independent.
         int[] triple = findThreeChunkRow(level, unrelatedChunks, h.absolutePos(new BlockPos(0, 0, 0)));
-        h.assertTrue(triple != null, "failed to locate three consecutive FULL chunks for the spanning loop");
+        h.assertTrue(triple != null, "failed to locate three ticking chunks for the spanning loop");
         int cx0 = triple[0];
         int cz0 = triple[1];
         long[] chunkKeys = new long[]{
@@ -404,8 +412,8 @@ public final class Phase1ComponentsAndPortsGameTests {
     private static int[] findThreeChunkRow(ServerLevel level, Set<Long> forbidden, BlockPos originAbs) {
         int baseCx = Math.floorDiv(originAbs.getX(), 16);
         int baseCz = Math.floorDiv(originAbs.getZ(), 16);
-        for (int dz = 0; dz <= 4; dz++) {
-            for (int cx = baseCx - 2; cx <= baseCx + 2; cx++) {
+        for (int dz = -2; dz <= 4; dz++) {
+            for (int cx = baseCx - 4; cx <= baseCx + 2; cx++) {
                 boolean ok = true;
                 for (int i = 0; i < 3; i++) {
                     int ccx = cx + i;
@@ -414,8 +422,7 @@ public final class Phase1ComponentsAndPortsGameTests {
                         ok = false;
                         break;
                     }
-                    level.getChunk(ccx, baseCz + dz);
-                    if (!isChunkFullNow(level, ccx, baseCz + dz)) {
+                    if (!level.getChunkSource().isPositionTicking(ChunkPos.asLong(ccx, baseCz + dz))) {
                         ok = false;
                         break;
                     }
@@ -426,11 +433,6 @@ public final class Phase1ComponentsAndPortsGameTests {
             }
         }
         return null;
-    }
-
-    private static boolean isChunkFullNow(ServerLevel level, int cx, int cz) {
-        var chunk = level.getChunkSource().getChunkNow(cx, cz);
-        return chunk != null && chunk.getFullStatus().isOrAfter(net.minecraft.server.level.FullChunkStatus.FULL);
     }
 
     // ------------------------------------------------------------------
@@ -1329,6 +1331,228 @@ public final class Phase1ComponentsAndPortsGameTests {
     // ------------------------------------------------------------------
     // H1: Create speed propagation through an adjacent Create shaft
     // ------------------------------------------------------------------
+
+    @GameTest(templateNamespace = SpaceIndustryMod.MOD_ID, template = TEMPLATE)
+    public static void pistonStopsWholeTrainBeforeCreateValidationAndReconnects(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        RoomWorldManager mgr = RoomWorldManager.get(level);
+        buildDoubleRoom(h, 1, 1, 2);
+        placeTwinRoomLoop(h, 1, 1, 2, false, false);
+        BlockPos pos = h.absolutePos(new BlockPos(6, 3, 5));
+        BlockState axle = AllBlocks.SHAFT.getDefaultState().setValue(BlockStateProperties.AXIS, Direction.Axis.Y);
+        level.setBlockAndUpdate(pos.above(), axle);
+        level.setBlockAndUpdate(pos.above(2), axle);
+        scanTwinRoom(h, 1, 1, 2);
+        SteamPistonBlockEntity piston = (SteamPistonBlockEntity) level.getBlockEntity(pos);
+        KineticBlockEntity near = (KineticBlockEntity) level.getBlockEntity(pos.above());
+        KineticBlockEntity far = (KineticBlockEntity) level.getBlockEntity(pos.above(2));
+        BlockPos west = pos.west(3).below();
+        BlockPos east = pos.east(4).below();
+        resetTwinRooms(mgr, west, east, 130, 20);
+        resetLoopState(mgr.steamLoopAt(pos), 20, 0, 1, 0, 500, 0);
+        mgr.stepThermalNetwork(0.25);
+        piston.refreshKinetics();
+        float initial = piston.getSpeed();
+        h.assertTrue(initial > 0 && near.getSpeed() == initial && far.getSpeed() == initial,
+                "steam must drive both shafts before the freeze");
+
+        // The first real Create tick validates a newly placed source. Freeze after
+        // it starts, but before this tick, without touching Create's private timer.
+        mgr.onBlockChanged(west.east(2).above());
+        h.assertTrue(mgr.steamLoopAt(pos).frozen() && piston.getGeneratedSpeed() == 0,
+                "topology invalidation must cut the generated signal");
+        piston.tick();
+        h.assertTrue(piston.getTheoreticalSpeed() == 0 && near.getTheoreticalSpeed() == 0
+                        && far.getTheoreticalSpeed() == 0 && !near.hasSource() && !far.hasSource(),
+                "T19 stale drive after validation, RPM piston/near/far = " + piston.getTheoreticalSpeed()
+                        + "/" + near.getTheoreticalSpeed() + "/" + far.getTheoreticalSpeed());
+
+        mgr.forceRescan(List.of(west, east));
+        resetTwinRooms(mgr, west, east, 130, 20);
+        resetLoopState(mgr.steamLoopAt(pos), 20, 0, 2, 0, 1000, 0);
+        mgr.stepThermalNetwork(0.25);
+        piston.tick();
+        h.assertTrue(piston.getSpeed() > initial && near.getSpeed() == piston.getSpeed()
+                        && far.getSpeed() == piston.getSpeed() && far.hasNetwork() && piston.hasNetwork()
+                        && near.hasNetwork() && near.getOrCreateNetwork() == piston.getOrCreateNetwork()
+                        && far.getOrCreateNetwork() == piston.getOrCreateNetwork()
+                        && level.getBlockEntity(pos) == piston && level.getBlockEntity(pos.above()) == near
+                        && level.getBlockEntity(pos.above(2)) == far,
+                "T19 must restart on one network at the new RPM with all original parts");
+        h.succeed();
+    }
+
+    @GameTest(templateNamespace = SpaceIndustryMod.MOD_ID, template = TEMPLATE)
+    public static void frozenPistonLeavesAnExternalMotorInCharge(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        RoomWorldManager mgr = RoomWorldManager.get(level);
+        buildDoubleRoom(h, 1, 1, 2);
+        placeTwinRoomLoop(h, 1, 1, 2, false, false);
+        BlockPos pos = h.absolutePos(new BlockPos(6, 3, 5));
+        level.setBlockAndUpdate(pos.above(),
+                AllBlocks.SHAFT.getDefaultState().setValue(BlockStateProperties.AXIS, Direction.Axis.Y));
+        level.setBlockAndUpdate(pos.below(),
+                AllBlocks.CREATIVE_MOTOR.getDefaultState().setValue(BlockStateProperties.FACING, Direction.UP));
+        scanTwinRoom(h, 1, 1, 2);
+        SteamPistonBlockEntity piston = (SteamPistonBlockEntity) level.getBlockEntity(pos);
+        KineticBlockEntity shaft = (KineticBlockEntity) level.getBlockEntity(pos.above());
+        CreativeMotorBlockEntity motor = (CreativeMotorBlockEntity) level.getBlockEntity(pos.below());
+        motor.generatedSpeed.setValue(96);
+        motor.updateGeneratedRotation();
+        h.assertTrue(piston.hasSource() && shaft.getSpeed() == 96, "external motor must drive the train");
+        mgr.onBlockChanged(pos);
+        piston.tick();
+        piston.tick();
+        h.assertTrue(mgr.steamLoopAt(pos).frozen() && piston.getGeneratedSpeed() == 0 && piston.hasSource()
+                        && shaft.getSpeed() == 96 && piston.getSpeed() == 96 && motor.getSpeed() == 96
+                        && shaft.getOrCreateNetwork() == motor.getOrCreateNetwork(),
+                "T19 must not disconnect an externally driven train on freeze");
+        h.succeed();
+    }
+
+    private static BlockPos scanRoomWithItemInterface(GameTestHelper h, int ox) {
+        buildDoubleRoom(h, ox, 1, 2);
+        placeTwinRoomLoop(h, ox, 1, 2, false, false);
+        BlockPos dock = h.absolutePos(new BlockPos(ox + 9, 3, 5));
+        h.getLevel().setBlockAndUpdate(dock,
+                AllBlocks.PORTABLE_STORAGE_INTERFACE.getDefaultState().setValue(BlockStateProperties.FACING, Direction.WEST));
+        scanTwinRoom(h, ox, 1, 2);
+        return dock;
+    }
+
+    private static void notifyAt(ServerLevel level, BlockPos pos) {
+        EventHooks.onNeighborNotify(level, pos, level.getBlockState(pos), EnumSet.allOf(Direction.class), false);
+    }
+
+    @GameTest(templateNamespace = SpaceIndustryMod.MOD_ID, template = TEMPLATE)
+    public static void unchangedItemInterfaceKeepsRoomAndLoopRunningAndNotifiesOthers(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        RoomWorldManager mgr = RoomWorldManager.get(level);
+        BlockPos dock = scanRoomWithItemInterface(h, 1);
+        var loop = mgr.steamLoopAt(dock.west(4));
+        long generation = mgr.topologyGeneration();
+        int[] delivered = {0};
+        Consumer<BlockEvent.NeighborNotifyEvent> downstream = event -> {
+            if (event.getLevel() == level && event.getPos().equals(dock) && !event.isCanceled()) {
+                delivered[0]++;
+            }
+        };
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, BlockEvent.NeighborNotifyEvent.class, downstream);
+        try {
+            for (int i = 0; i < 8; i++) {
+                notifyAt(level, dock);
+                h.assertTrue(!mgr.roomAt(dock).frozen && !loop.frozen() && !loop.needsReloadVerification(),
+                        "T20 unchanged item interface froze a verified room or steam loop");
+            }
+        } finally {
+            NeoForge.EVENT_BUS.unregister(downstream);
+        }
+        h.assertTrue(delivered[0] == 8, "T20 downstream observers must receive every notification");
+        for (int i = 0; i < 25; i++) mgr.tick();
+        h.assertTrue(mgr.topologyGeneration() == generation && mgr.steamLoopAt(dock.west(4)) == loop,
+                "repeated transfers must not schedule a delayed rescan");
+        level.setBlockAndUpdate(dock, Blocks.AIR.defaultBlockState());
+        h.assertTrue(mgr.roomAt(dock).frozen && loop.frozen(), "real interface removal must still freeze");
+        h.succeed();
+    }
+
+    @GameTest(templateNamespace = SpaceIndustryMod.MOD_ID, template = TEMPLATE)
+    public static void itemInterfaceRequiresMatchingStateEntityAndSurroundings(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        RoomWorldManager mgr = RoomWorldManager.get(level);
+        BlockPos dock = scanRoomWithItemInterface(h, 1);
+        BlockPos piston = dock.west(4);
+        BlockState state = level.getBlockState(dock);
+        BlockEntity original = level.getBlockEntity(dock);
+        level.removeBlockEntity(dock);
+        level.setBlockEntity(AllBlocks.PORTABLE_STORAGE_INTERFACE.get().newBlockEntity(dock, state));
+        h.assertTrue(!mgr.steamLoopAt(piston).frozen() && level.getBlockEntity(dock) != original,
+                "fixture must replace the BE without a block change");
+        notifyAt(level, dock);
+        h.assertTrue(mgr.steamLoopAt(piston).frozen(), "same-state replacement must invalidate the scan");
+
+        mgr.forceRescan(List.of());
+        level.setBlock(dock, state.setValue(BlockStateProperties.FACING, Direction.NORTH), Block.UPDATE_CLIENTS);
+        notifyAt(level, dock);
+        h.assertTrue(mgr.steamLoopAt(piston).frozen(), "interface rotation must invalidate the scan");
+
+        mgr.forceRescan(List.of());
+        level.setBlock(dock.east(), Blocks.BRICKS.defaultBlockState(), Block.UPDATE_CLIENTS);
+        h.assertTrue(!mgr.steamLoopAt(piston).frozen(), "silent neighbor edit should wait for a notification");
+        notifyAt(level, dock);
+        h.assertTrue(mgr.steamLoopAt(piston).frozen(), "changed adjacent structure must invalidate the scan");
+
+        mgr.forceRescan(List.of());
+        notifyAt(level, dock);
+        h.assertTrue(!mgr.steamLoopAt(piston).frozen(), "a new scan must recognize the replacement interface");
+        mgr.onBlockChanged(dock);
+        h.assertTrue(mgr.steamLoopAt(piston).frozen(), "explicit placement or break must bypass the filter");
+        h.succeed();
+    }
+
+    @GameTest(templateNamespace = SpaceIndustryMod.MOD_ID, template = "empty_32x12x16")
+    public static void interfaceAcrossChunkBoundaryStaysFrozenUntilVerified(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        RoomWorldManager mgr = RoomWorldManager.get(level);
+        int ox = 1 + Math.floorMod(-h.absolutePos(new BlockPos(10, 3, 5)).getX(), 16);
+        BlockPos dock = scanRoomWithItemInterface(h, ox);
+        BlockPos piston = dock.west(4);
+        int cx = dock.getX() >> 4;
+        int cz = dock.getZ() >> 4;
+        h.assertTrue((piston.getX() >> 4) != cx, "test must span a real chunk boundary");
+        var loop = mgr.steamLoopAt(piston);
+        resetLoopState(loop, 2.5, 0.125, 0.25, 0.0625, 125, 31.25);
+        loop.state().setPendingReturnKg(0.0125);
+        mgr.injectHeat(dock, 1800);
+        long generation = loop.state().generation();
+        long nonce = loop.state().lastCommitNonce();
+        double heat = mgr.roomAt(dock).storedHeatU;
+        notifyAt(level, dock);
+        h.assertTrue(!loop.frozen(), "verified border dock should be safe");
+        mgr.onChunkUnload(cx, cz);
+        mgr.onChunkUnload(cx, cz);
+        mgr.stepThermalNetwork(0.25);
+        h.assertTrue(loop.frozen() && loop.needsReloadVerification() && mgr.roomAt(dock).frozen,
+                "a missing dependent chunk must suspend the whole loop");
+        mgr.onChunkLoad(cx, cz);
+        mgr.onChunkLoad(cx, cz);
+        notifyAt(level, dock);
+        h.assertTrue(loop.frozen() && mgr.roomAt(dock).frozen, "notifications cannot thaw an unverified room");
+        mgr.forceRescan(List.of());
+        notifyAt(level, dock);
+        h.assertTrue(mgr.steamLoopAt(piston) == loop && !loop.frozen() && !mgr.roomAt(dock).frozen,
+                "reverification must refresh the border dock without replacing the loop");
+        assertLoopStateBitsEqual(h, loop, 2.5, 0.125, 0.25, 0.0625, 125, 31.25, "T20 border reload");
+        h.assertTrue(loop.state().pendingReturnKg() == 0.0125 && loop.state().generation() == generation
+                        && loop.state().lastCommitNonce() == nonce && Math.abs(mgr.roomAt(dock).storedHeatU - heat) < 1e-8,
+                "reload must not replay work, heat or pending return");
+        h.succeed();
+    }
+
+    @GameTest(templateNamespace = SpaceIndustryMod.MOD_ID, template = TEMPLATE)
+    public static void interfaceFilterNeverHidesRoofWallOrSteamPortEdits(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        RoomWorldManager mgr = RoomWorldManager.get(level);
+        BlockPos dock = scanRoomWithItemInterface(h, 1);
+        BlockPos piston = dock.west(4);
+        BlockPos roof = dock.above(3);
+        level.setBlockAndUpdate(roof, Blocks.GLASS.defaultBlockState());
+        h.assertTrue(mgr.roomAt(dock).frozen && mgr.steamLoopAt(piston).frozen(), "skylight edit must freeze");
+        mgr.forceRescan(List.of());
+        notifyAt(level, dock);
+        h.assertTrue(!mgr.steamLoopAt(piston).frozen(), "intact skylight must reverify");
+        BlockPos wall = dock.east(3);
+        level.setBlockAndUpdate(wall, Blocks.AIR.defaultBlockState());
+        h.assertTrue(mgr.roomAt(dock).frozen && mgr.steamLoopAt(piston).frozen(), "wall opening must freeze");
+        level.setBlockAndUpdate(wall, Blocks.BRICKS.defaultBlockState());
+        mgr.forceRescan(List.of());
+        BlockPos condenser = dock.west(2);
+        h.assertTrue(!mgr.steamLoopAt(piston).frozen() && level.getBlockState(condenser).is(ModBlocks.CONDENSER_BANK.get()),
+                "wall must be closed with a real condenser");
+        level.setBlockAndUpdate(condenser, Blocks.AIR.defaultBlockState());
+        h.assertTrue(mgr.steamLoopAt(piston).frozen(), "removing a steam port must freeze");
+        h.succeed();
+    }
 
     @GameTest(templateNamespace = SpaceIndustryMod.MOD_ID, template = TEMPLATE)
     public static void pistonKineticPropagationUpdatesShaftOnRpmChangeAndZeroOnStallAndFreeze(GameTestHelper h) {

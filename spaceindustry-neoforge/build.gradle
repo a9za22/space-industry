@@ -87,6 +87,17 @@ neoForge {
             systemProperty 'neoforge.enabledGameTestNamespaces', mainModId
         }
 
+        firstFireSoak {
+            type = 'gameTestServer'
+            gameDirectory.set(layout.buildDirectory.dir('runs/firstfire-soak'))
+            loadedMods.set([
+                    neoForge.mods.getByName(mainModId),
+                    neoForge.mods.getByName('spaceindustry_gametest')
+            ])
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'spaceindustry_soak'
+            systemProperty 'spaceindustry.soak', project.findProperty('firstFireSoak') ?: 'hour'
+        }
+
         configureEach {
             systemProperty 'forge.logging.markers', 'REGISTRIES'
             logLevel = org.slf4j.event.Level.INFO
@@ -117,6 +128,10 @@ sourceSets.main.resources.srcDir generateModMetadata
 neoForge.ideSyncTask generateModMetadata
 
 tasks.named('processGametestResources', ProcessResources).configure {
+    // The dedicated soak run uses the same empty template under its own test namespace.
+    from('src/gametest/resources/data/spaceindustry/structure/empty_20x12x20.nbt') {
+        into 'data/spaceindustry_soak/structure'
+    }
     def testVersions = [
             mod_version            : project.property('mod_version'),
             neo_version            : project.property('neo_version'),

@@ -38,22 +38,32 @@ import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FarmBlock;
 import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.chunk.LevelChunk;
+
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Read-only NeoForge 1.21.1 adapter implementing {@link WorldView}.
- * Strictly guards every lookup with {@link ServerLevel#isLoaded(BlockPos)} to prevent forced chunk loading.
+ * Reads resident chunks directly. Level reads can issue temporary tickets
+ * even after a successful isLoaded check at the simulation boundary.
  */
 public final class NeoForgeWorldView implements WorldView {
     public static final TagKey<Block> THERMAL_MASS_BRICK_TAG = TagKey.create(
             Registries.BLOCK, ResourceLocation.fromNamespaceAndPath("spaceindustry", "thermal_mass_brick"));
     private final ServerLevel level;
+    private final Set<VoxelPos> observedInterfaces = new HashSet<>();
 
     public NeoForgeWorldView(ServerLevel level) {
         this.level = level;
+    }
+
+    /** Candidates seen by this scan, including boundaries. Only closed room voxels are trusted. */
+    public Set<VoxelPos> observedStorageInterfaces() {
+        return Set.copyOf(observedInterfaces);
     }
 
     public static BlockPos toBlockPos(VoxelPos pos) {
@@ -80,12 +90,13 @@ public final class NeoForgeWorldView implements WorldView {
         return level.getChunkSource().hasChunk(chunkX, chunkZ);
     }
 
+    public static BlockState stateIfLoaded(ServerLevel level, BlockPos pos) {
+        var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
+        return chunk == null ? null : chunk.getBlockState(pos);
+    }
+
     private BlockState stateIfLoaded(VoxelPos pos) {
-        BlockPos bp = toBlockPos(pos);
-        if (!level.isLoaded(bp)) {
-            return null;
-        }
-        return level.getBlockState(bp);
+        return stateIfLoaded(level, toBlockPos(pos));
     }
 
     @Override
@@ -101,10 +112,14 @@ public final class NeoForgeWorldView implements WorldView {
         if (block instanceof CropBlock || block instanceof BasePressurePlateBlock) {
             return CellKind.INTERIOR_AIR;
         }
+        if (block instanceof PortableStorageInterfaceBlock) {
+            observedInterfaces.add(pos);
+            return CellKind.INTERIOR_DEVICE_OR_STORAGE;
+        }
         if (block instanceof FarmBlock || block instanceof ShaftBlock || block instanceof BeltBlock
                 || block instanceof CreativeMotorBlock
                 || block instanceof MechanicalBearingBlock || block instanceof HarvesterBlock
-                || block instanceof PortableStorageInterfaceBlock || block instanceof FunnelBlock) {
+                || block instanceof FunnelBlock) {
             return CellKind.INTERIOR_DEVICE_OR_STORAGE;
         }
         if (block instanceof ThermalHearthBedBlock) {
@@ -150,10 +165,10 @@ public final class NeoForgeWorldView implements WorldView {
         Direction6 f6 = toDirection6(facing);
         for (Direction6 perp : f6.perpendiculars()) {
             BlockPos bp = toBlockPos(pos.offset(perp));
-            if (!level.isLoaded(bp)) {
+            BlockState s = stateIfLoaded(level, bp);
+            if (s == null) {
                 return false;
             }
-            BlockState s = level.getBlockState(bp);
             if (!MaterialClassifier.isFullGlassBlock(s) && !s.isCollisionShapeFullBlock(level, bp)) {
                 return false;
             }
@@ -207,10 +222,10 @@ public final class NeoForgeWorldView implements WorldView {
         BlockPos cursor = bp;
         for (int step = 0; step < MAX_WALL_CHAIN_STEPS; step++) {
             cursor = cursor.relative(dir);
-            if (!level.isLoaded(cursor)) {
+            BlockState state = stateIfLoaded(level, cursor);
+            if (state == null) {
                 return false;
             }
-            BlockState state = level.getBlockState(cursor);
             if (isWallSealingComponent(state.getBlock())) {
                 continue;
             }
@@ -233,8 +248,9 @@ public final class NeoForgeWorldView implements WorldView {
         if (block == Blocks.BARREL || block == Blocks.CHEST || block == Blocks.TRAPPED_CHEST) {
             return true;
         }
-        BlockEntity be = level.getBlockEntity(toBlockPos(pos));
-        return be instanceof Container;
+        if (!state.hasBlockEntity()) return false;
+        var chunk = level.getChunkSource().getChunkNow(pos.chunkX(), pos.chunkZ());
+        return chunk != null && chunk.getBlockEntity(toBlockPos(pos), LevelChunk.EntityCreationType.CHECK) instanceof Container;
     }
 
     @Override
